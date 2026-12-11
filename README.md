@@ -1,4 +1,7 @@
 \# AI-Powered Receipt Processing System
+## Dashboard Preview
+
+![AI Receipt Processing Dashboard](dashboard.png)
 
 
 
