@@ -1,0 +1,40 @@
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Python
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Jupyter
+.ipynb_checkpoints/
+
+# PaddleOCR / PaddleX model cache
+.paddlex/
+.paddleocr/
+
+# Original receipt datasets
+data/test/images/
+data/input/
+data/processed/ocr_text/
+data/processed/worker_results/
+notebooks/data/test/images/
+
+# Raw and generated processing results
+data/processed/*.csv
+data/processed/*.jpg
+data/evaluation/*.csv
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+notebooks/data/
+data/test/
+notebooks/data/
+notebooks/

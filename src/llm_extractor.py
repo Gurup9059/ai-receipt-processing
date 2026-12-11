@@ -1,0 +1,253 @@
+
+import os
+import json
+import re
+import pandas as pd
+
+from pathlib import Path
+from dotenv import load_dotenv
+from google import genai
+
+
+# ==========================================
+# 1. LOAD GEMINI API
+# ==========================================
+
+load_dotenv()
+
+API_KEY = os.getenv("GEMINI_API_KEY")
+
+if not API_KEY:
+    raise ValueError("GEMINI_API_KEY not found in .env file")
+
+client = genai.Client(api_key=API_KEY)
+
+MODEL_NAME = "gemini-2.5-flash"
+
+
+# ==========================================
+# 2. GEMINI RECEIPT EXTRACTION
+# ==========================================
+
+def extract_receipt_data(ocr_text):
+
+    if not ocr_text or not str(ocr_text).strip():
+        raise ValueError("OCR text is empty")
+
+    prompt = f"""
+You are an expert financial document and receipt
+data extraction AI.
+
+Extract accurate information from the OCR text.
+
+FIELDS:
+1. merchant_name
+2. merchant_address
+3. receipt_date
+4. receipt_time
+5. total_amount
+6. tax_amount
+7. currency
+
+MERCHANT EXTRACTION RULES:
+
+- Merchant name is usually printed at the top.
+- Carefully inspect the first 5 non-empty lines.
+- Look for company names, shop names and business names.
+- Extract the actual business name.
+- Do not include registration numbers in merchant_name.
+- Do not return null if a recognizable merchant name exists.
+- Preserve the printed business name.
+
+ADDRESS RULES:
+
+- Look immediately below the merchant name.
+- Extract the complete address when available.
+- Do not confuse GST registration numbers with addresses.
+
+DATE AND TIME RULES:
+
+- Extract the date exactly as printed.
+- Extract time separately when available.
+- Date and time may appear on the same line.
+- Do not confuse invoice numbers with dates.
+
+TOTAL AMOUNT RULES:
+
+- Identify the final amount payable by the customer.
+- Look for TOTAL, GRAND TOTAL, TOTAL DUE,
+  AMOUNT PAID, TOTAL INCL. GST and similar labels.
+- "Total Incl. GST" means the final total already
+  includes GST. It is NOT the tax amount.
+- Do not select subtotal, item prices or GST amounts.
+- Do not calculate the total yourself.
+- If the final total is unclear, return null.
+
+TAX AMOUNT RULES:
+
+- Extract tax only when explicitly printed.
+- Look for GST Summary, Tax, GST Amount,
+  SST or similar tax sections.
+- In GST tables, distinguish Amount and Tax columns.
+- Extract the value from the Tax column.
+- Multiple GST rates may appear.
+- Add separate tax amounts only when clearly
+  printed for the same transaction.
+- A zero tax amount is valid when explicitly printed.
+- Never use the final total as the tax amount.
+- Never calculate tax using a percentage.
+- If tax is not explicitly available, return null.
+
+CURRENCY RULES:
+
+- Extract currency from explicit symbols, codes,
+  or labels such as RM, MYR, USD and SGD.
+- If RM is printed, return RM.
+- Do not guess currency based on merchant location.
+- Return null if currency is not identifiable.
+
+GENERAL RULES:
+
+- Return numeric amounts without currency symbols.
+- Do not invent missing information.
+- Use null for genuinely missing fields.
+- Do not confuse OCR noise with valid information.
+- Return valid JSON only, without explanations.
+
+OCR TEXT:
+{ocr_text}
+
+EXPECTED JSON FORMAT:
+
+{{
+    "merchant_name": null,
+    "merchant_address": null,
+    "receipt_date": null,
+    "receipt_time": null,
+    "total_amount": null,
+    "tax_amount": null,
+    "currency": null
+}}
+"""
+
+    # Call Gemini API
+    response = client.models.generate_content(
+        model=MODEL_NAME,
+        contents=prompt
+    )
+
+    if not response.text:
+        raise ValueError("Gemini returned an empty response")
+
+    result = response.text.strip()
+
+    # Remove Markdown code formatting
+    result = re.sub(r"^```(?:json)?\s*", "", result)
+    result = re.sub(r"\s*```$", "", result)
+
+    # Parse JSON
+    try:
+        extracted_data = json.loads(result)
+
+    except json.JSONDecodeError as e:
+        raise ValueError(
+            f"Gemini returned invalid JSON: {result}"
+        ) from e
+
+    if not isinstance(extracted_data, dict):
+        raise ValueError("Gemini response is not a JSON object")
+
+    # Required fields
+    required_fields = [
+        "merchant_name",
+        "merchant_address",
+        "receipt_date",
+        "receipt_time",
+        "total_amount",
+        "tax_amount",
+        "currency"
+    ]
+
+    # Ensure all fields exist
+    for field in required_fields:
+        extracted_data.setdefault(field, None)
+
+    # Keep only expected fields
+    extracted_data = {
+        field: extracted_data.get(field)
+        for field in required_fields
+    }
+
+    return extracted_data
+
+
+# ==========================================
+# 3. PROCESS OLD OCR CSV RESULTS
+# ==========================================
+
+def process_ocr_results(input_csv, output_csv):
+
+    df = pd.read_csv(input_csv)
+
+    print("Available columns:", df.columns.tolist())
+
+    results = []
+
+    for index, row in df.iterrows():
+
+        print(f"\nProcessing receipt {index + 1}...")
+
+        ocr_text = f"""
+Company: {row.get('company')}
+Address: {row.get('address')}
+Date: {row.get('date')}
+Total: {row.get('total')}
+Status: {row.get('status')}
+"""
+
+        try:
+
+            extracted = extract_receipt_data(ocr_text)
+
+            extracted["image_file"] = row["image_file"]
+            extracted["status"] = "SUCCESS"
+            extracted["error"] = ""
+
+            results.append(extracted)
+
+            print("Extraction successful")
+
+        except Exception as e:
+
+            print("Extraction failed:", e)
+
+            results.append({
+                "image_file": row["image_file"],
+                "status": "FAILED",
+                "error": str(e)
+            })
+
+    output_df = pd.DataFrame(results)
+
+    Path(output_csv).parent.mkdir(
+        parents=True,
+        exist_ok=True
+    )
+
+    output_df.to_csv(output_csv, index=False)
+
+    print("\nExtraction completed!")
+    print("Total receipts:", len(output_df))
+    print("Saved to:", output_csv)
+
+
+# ==========================================
+# 4. MAIN EXECUTION
+# ==========================================
+
+if __name__ == "__main__":
+
+    process_ocr_results(
+        input_csv="data/processed/ocr_results.csv",
+        output_csv="data/processed/gemini_extracted_results.csv"
+    )
