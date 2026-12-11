@@ -36,9 +36,33 @@ def load_data():
 
 
 if not DATA_FILE.exists():
-    st.error(f"Dataset not found: {DATA_FILE}")
-    st.stop()
+    st.warning("Demo mode: Processed receipt dataset is not available.")
 
+    demo_data = {
+        "image_file": [
+            "demo_receipt_001.jpg",
+            "demo_receipt_002.jpg",
+            "demo_receipt_003.jpg"
+        ],
+        "merchant_name": [
+            "ABC Supermarket",
+            "City Cafe",
+            "Green Pharmacy"
+        ],
+        "receipt_date": [
+            "2026-01-10",
+            "2026-01-12",
+            "2026-01-15"
+        ],
+        "total_amount": [150.50, 78.00, 245.75],
+        "tax_amount": [7.50, 3.00, 12.25],
+        "currency": ["INR", "INR", "INR"],
+        "status": ["Passed", "Passed", "Passed"]
+    }
+
+    df = pd.DataFrame(demo_data)
+else:
+    df = pd.read_csv(DATA_FILE)
 try:
     df = load_data()
 except Exception as e:
