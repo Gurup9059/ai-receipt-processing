@@ -4,6 +4,8 @@ import pandas as pd
 import plotly.express as px
 from pathlib import Path
 
+from src.database import get_receipts
+
 # =====================================================
 # 1. PAGE CONFIGURATION
 # =====================================================
@@ -21,102 +23,35 @@ st.caption("AI-powered receipt extraction, validation and analytics")
 # 2. FILE PATHS
 # =====================================================
 
-DATA_FILE = Path("data/processed/quality_check_results.csv")
 IMAGE_FOLDER = Path("data/test/images")
 OCR_TEXT_FOLDER = Path("data/processed/ocr_text")
 
 # =====================================================
-# 3. LOAD DATA
+# 3. LOAD DATA FROM MYSQL
 # =====================================================
 
-def create_demo_data():
-    """Create fictional records for cloud demonstration."""
-
-    return pd.DataFrame({
-        "image_file": [
-            "demo_001.jpg",
-            "demo_002.jpg",
-            "demo_003.jpg",
-            "demo_004.jpg",
-            "demo_005.jpg"
-        ],
-        "merchant_name": [
-            "ABC Supermarket",
-            "City Cafe",
-            "Green Pharmacy",
-            "Fresh Mart",
-            "Daily Needs"
-        ],
-        "merchant_address": [
-            "Chennai",
-            "Coimbatore",
-            "Bangalore",
-            "Chennai",
-            "Madurai"
-        ],
-        "receipt_date": [
-            "10/01/2026",
-            "12/01/2026",
-            "15/01/2026",
-            "18/01/2026",
-            "20/01/2026"
-        ],
-        "receipt_time": [
-            "10:30 AM",
-            "12:15 PM",
-            "03:20 PM",
-            "06:10 PM",
-            "09:00 AM"
-        ],
-        "total_amount": [
-            150.50, 78.00, 245.75, 320.00, 99.50
-        ],
-        "tax_amount": [
-            7.50, 3.00, 12.25, 16.00, 4.50
-        ],
-        "currency": [
-            "INR", "INR", "INR", "INR", "INR"
-        ],
-        "quality_status": [
-            "PASS",
-            "PASS",
-            "PASS_WITH_INFO",
-            "PASS",
-            "REVIEW"
-        ],
-        "review_reason": [
-            None, None, None, None, "Demo review record"
-        ],
-        "info_reason": [
-            None, None, "Demo information", None, None
-        ]
-    })
-
-
-@st.cache_data
+@st.cache_data(ttl=30)
 def load_data():
-    if DATA_FILE.exists():
-        return pd.read_csv(DATA_FILE), False
+    return get_receipts()
 
-    return create_demo_data(), True
+
+if st.sidebar.button("🔄 Refresh Database Data"):
+    st.cache_data.clear()
+    st.rerun()
 
 
 try:
-    df, demo_mode = load_data()
+    df = load_data()
 
-    if demo_mode:
-        st.info(
-            "Demo mode: Showing fictional sample receipt records. "
-            "Actual receipt data is not available in the cloud."
-        )
+    st.sidebar.success("Connected to MySQL")
 
 except Exception as e:
-    st.error(f"Error loading dataset: {e}")
+    st.error(f"Could not load data from MySQL: {e}")
     st.stop()
 
 
 if df.empty:
-    st.warning("No receipt records found.")
+    st.warning("No receipt records found in MySQL.")
     st.stop()
 
 
@@ -141,6 +76,7 @@ missing_columns = [
 if missing_columns:
     st.error(f"Missing required columns: {missing_columns}")
     st.stop()
+
 
 df["total_amount"] = pd.to_numeric(
     df["total_amount"], errors="coerce"
@@ -191,7 +127,9 @@ include_missing_currency = st.sidebar.checkbox(
     value=True
 )
 
-currency_mask = filtered_df["currency"].isin(selected_currencies)
+currency_mask = filtered_df["currency"].isin(
+    selected_currencies
+)
 
 if include_missing_currency:
     currency_mask |= filtered_df["currency"].isna()
@@ -235,7 +173,9 @@ st.subheader("💰 Spending Analytics")
 
 metric_col1, metric_col2, metric_col3 = st.columns(3)
 
-valid_totals = filtered_df.dropna(subset=["total_amount"])
+valid_totals = filtered_df.dropna(
+    subset=["total_amount"]
+)
 
 metric_col1.metric(
     "Receipts with Amount",
@@ -452,24 +392,18 @@ if not filtered_df.empty:
 
             st.write("### Original Receipt Image")
 
-            if demo_mode:
-                st.info(
-                    "Sample receipt image is not included in demo mode."
+            image_path = IMAGE_FOLDER / selected_receipt
+
+            if image_path.exists():
+
+                st.image(
+                    str(image_path),
+                    caption=selected_receipt,
+                    use_container_width=True
                 )
 
             else:
-                image_path = IMAGE_FOLDER / selected_receipt
-
-                if image_path.exists():
-
-                    st.image(
-                        str(image_path),
-                        caption=selected_receipt,
-                        use_container_width=True
-                    )
-
-                else:
-                    st.warning("Original receipt image not found.")
+                st.warning("Original receipt image not found.")
 
         with details_col:
 
@@ -503,20 +437,20 @@ if not filtered_df.empty:
 
                 st.write("### Review Reason")
 
+                value = receipt_row["review_reason"]
+
                 st.write(
-                    receipt_row["review_reason"]
-                    if pd.notna(receipt_row["review_reason"])
-                    else "None"
+                    value if pd.notna(value) else "None"
                 )
 
             if "info_reason" in filtered_df.columns:
 
                 st.write("### Additional Information")
 
+                value = receipt_row["info_reason"]
+
                 st.write(
-                    receipt_row["info_reason"]
-                    if pd.notna(receipt_row["info_reason"])
-                    else "None"
+                    value if pd.notna(value) else "None"
                 )
 
         # -------------------------------------------------
@@ -524,58 +458,56 @@ if not filtered_df.empty:
         # -------------------------------------------------
 
         st.divider()
+
         st.write("### 📝 Raw PaddleOCR Text")
 
-        if demo_mode:
-            st.info(
-                "Raw OCR text is not available for fictional demo records."
-            )
+        ocr_file = (
+            OCR_TEXT_FOLDER /
+            f"{Path(selected_receipt).stem}.txt"
+        )
+
+        if ocr_file.exists():
+
+            try:
+                ocr_text = ocr_file.read_text(
+                    encoding="utf-8"
+                )
+
+                if ocr_text.strip():
+
+                    with st.expander(
+                        "View original OCR-extracted text",
+                        expanded=False
+                    ):
+
+                        st.text_area(
+                            "PaddleOCR output",
+                            value=ocr_text,
+                            height=300,
+                            disabled=True
+                        )
+
+                        st.download_button(
+                            label="Download OCR text",
+                            data=ocr_text,
+                            file_name=(
+                                f"{Path(selected_receipt).stem}_ocr.txt"
+                            ),
+                            mime="text/plain",
+                            key=(
+                                f"download_ocr_"
+                                f"{Path(selected_receipt).stem}"
+                            )
+                        )
+
+                else:
+                    st.warning("The OCR text file is empty.")
+
+            except Exception as e:
+                st.error(f"Could not read OCR text: {e}")
 
         else:
-            ocr_file = (
-                OCR_TEXT_FOLDER /
-                f"{Path(selected_receipt).stem}.txt"
-            )
-
-            if ocr_file.exists():
-                try:
-                    ocr_text = ocr_file.read_text(encoding="utf-8")
-
-                    if ocr_text.strip():
-
-                        with st.expander(
-                            "View original OCR-extracted text",
-                            expanded=False
-                        ):
-
-                            st.text_area(
-                                "PaddleOCR output",
-                                value=ocr_text,
-                                height=300,
-                                disabled=True
-                            )
-
-                            st.download_button(
-                                label="Download OCR text",
-                                data=ocr_text,
-                                file_name=(
-                                    f"{Path(selected_receipt).stem}_ocr.txt"
-                                ),
-                                mime="text/plain",
-                                key=(
-                                    f"download_ocr_"
-                                    f"{Path(selected_receipt).stem}"
-                                )
-                            )
-
-                    else:
-                        st.warning("The OCR text file is empty.")
-
-                except Exception as e:
-                    st.error(f"Could not read OCR text: {e}")
-
-            else:
-                st.warning(f"OCR text file not found: {ocr_file}")
+            st.warning(f"OCR text file not found: {ocr_file}")
 
     else:
         st.info("No receipt images available.")
@@ -610,5 +542,6 @@ st.divider()
 
 st.caption(
     "AI Receipt Processing System | "
-    "PaddleOCR + Gemini 2.5 Flash + Python + Streamlit"
+    "PaddleOCR + Gemini 2.5 Flash + "
+    "Python + MySQL + Streamlit"
 )

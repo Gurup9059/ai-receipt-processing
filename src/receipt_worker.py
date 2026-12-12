@@ -39,6 +39,7 @@ def process_receipt(image_path, output_path):
     except Exception as e:
 
         print(f"Processing failed: {e}", flush=True)
+        
 
         result = {
             "image_file": image_path.name,
@@ -53,6 +54,7 @@ def process_receipt(image_path, output_path):
         json.dump(result, file, ensure_ascii=False, default=str)
 
     print("Worker finished", flush=True)
+    return result
 
 
 if __name__ == "__main__":
