@@ -1,410 +1,254 @@
-\# AI-Powered Receipt Processing System
+# AI-Powered Receipt Processing System
+
 ## Dashboard Preview
 
 ![AI Receipt Processing Dashboard](dashboard.png)
 
+An AI-powered receipt processing application that extracts, validates, stores, and analyzes structured information from receipt images using PaddleOCR, Google Gemini, Python, FastAPI, MySQL, and Streamlit.
 
-
-An intelligent receipt processing application that combines \*\*PaddleOCR, Google Gemini, Python, and Streamlit\*\* to extract, validate, and analyze structured information from receipt images.
-
-
-
-\## Project Overview
-
-
+## Project Overview
 
 This project automates receipt data extraction using Optical Character Recognition (OCR) and Large Language Models (LLMs).
 
+PaddleOCR extracts text from receipt images, while Google Gemini converts unstructured OCR text into structured financial information.
 
+The extracted information is validated, assessed for quality, stored in MySQL, and displayed through an interactive Streamlit dashboard.
 
-It processes receipt images, extracts text using PaddleOCR, and uses Google Gemini to convert unstructured OCR text into structured financial information.
+The application also provides a FastAPI backend for receipt uploads and data retrieval.
 
+## Key Features
 
+- **OCR Processing:** Extract text using PaddleOCR.
+- **AI-Powered Extraction:** Use Google Gemini to identify receipt information.
+- **Structured Data Extraction:** Extract merchant name, address, date, time, total amount, tax, and currency.
+- **Batch Processing:** Process multiple receipt images.
+- **Crash Recovery:** Isolate receipt processing using individual workers.
+- **Data Validation:** Validate extracted fields and identify incomplete information.
+- **OCR Recovery:** Save raw OCR text independently.
+- **Quality Assessment:** Categorize extraction results based on validation checks.
+- **MySQL Integration:** Store and retrieve receipt records.
+- **FastAPI Backend:** Upload receipts and retrieve processed information through REST API endpoints.
+- **Interactive Dashboard:** Explore receipt data, analytics, and individual extraction results using Streamlit.
+- **Automated Testing:** Validate API endpoints using pytest.
 
-The application also provides data validation, quality checks, analytics, and an interactive dashboard.
-
-
-
-\## Key Features
-
-
-
-\- \*\*OCR Processing:\*\* Extract text from receipt images using PaddleOCR.
-
-\- \*\*AI-Powered Extraction:\*\* Use Google Gemini to identify important receipt fields.
-
-\- \*\*Structured Data Extraction:\*\* Extract merchant name, address, date, time, total amount, tax amount, and currency.
-
-\- \*\*Batch Processing:\*\* Process multiple receipts through an automated pipeline.
-
-\- \*\*Crash Recovery:\*\* Isolate receipt processing using individual workers.
-
-\- \*\*Data Validation:\*\* Validate extracted fields and identify incomplete information.
-
-\- \*\*OCR Recovery:\*\* Recover and save raw OCR text independently.
-
-\- \*\*Quality Assessment:\*\* Categorize extraction results based on validation checks.
-
-\- \*\*Interactive Dashboard:\*\* Explore receipt data, analytics, and individual extraction results using Streamlit.
-
-
-
-\## Technology Stack
-
-
+## Technology Stack
 
 | Category | Technologies |
-
 |---|---|
-
 | Programming Language | Python |
-
 | OCR | PaddleOCR |
-
 | Generative AI | Google Gemini |
-
 | Data Processing | Pandas, NumPy |
-
 | Image Processing | OpenCV, Pillow |
-
+| Backend API | FastAPI |
+| Database | MySQL |
 | Visualization | Plotly |
-
 | Dashboard | Streamlit |
-
+| Testing | Pytest |
 | Environment Management | Python Virtual Environment |
 
-
-
-\## System Architecture
-
-
+## System Architecture
 
 ```text
-
 Receipt Images
-
-&#x20;     |
-
-&#x20;     v
-
+      |
+      v
 Image Preprocessing
-
 (OpenCV)
-
-&#x20;     |
-
-&#x20;     v
-
+      |
+      v
 PaddleOCR
-
 (Text Extraction)
-
-&#x20;     |
-
-&#x20;     v
-
+      |
+      v
 OCR Text
-
-&#x20;     |
-
-&#x20;     v
-
+      |
+      v
 Google Gemini
-
 (Structured Information Extraction)
-
-&#x20;     |
-
-&#x20;     v
-
+      |
+      v
 Extracted Receipt Data
-
-&#x20;     |
-
-&#x20;     v
-
+      |
+      v
 Data Validation
-
-&#x20;     |
-
-&#x20;     v
-
+      |
+      v
 Quality Assessment
-
-&#x20;     |
-
-&#x20;     v
-
-CSV Reports and Analytics
-
-&#x20;     |
-
-&#x20;     v
-
-Streamlit Dashboard
-
+      |
+      v
+MySQL Database
+      |
+      +------------------+
+      |                  |
+      v                  v
+FastAPI Backend    Streamlit Dashboard
+      |                  |
+      v                  v
+Receipt Upload     Analytics and Reports
+and Retrieval
 ```
 
+## Extracted Information
 
+The system extracts:
 
-\## Extracted Information
+- Merchant Name
+- Merchant Address
+- Receipt Date
+- Receipt Time
+- Total Amount
+- Tax Amount
+- Currency
 
-
-
-The system extracts the following fields:
-
-
-
-\- Merchant Name
-
-\- Merchant Address
-
-\- Receipt Date
-
-\- Receipt Time
-
-\- Total Amount
-
-\- Tax Amount
-
-\- Currency
-
-
-
-\## Project Structure
-
-
+## Project Structure
 
 ```text
-
 ai-receipt-processing/
-
 |
-
+|-- api.py
 |-- app.py
-
 |-- requirements.txt
-
 |-- README.md
-
+|-- .env.example
 |-- .gitignore
-
 |
-
 |-- src/
-
-|   |-- ocr\_engine.py
-
-|   |-- llm\_extractor.py
-
-|   |-- receipt\_worker.py
-
+|   |-- ocr_engine.py
+|   |-- llm_extractor.py
+|   |-- receipt_worker.py
 |   |-- pipeline.py
-
-|   |-- quality\_checker.py
-
-|   |-- data\_validator.py
-
-|   |-- receipt\_analytics.py
-
-|   |-- compare\_results.py
-
-|   |-- recover\_ocr\_text.py
-
-|   |-- batch\_processor.py
-
-|   |-- evaluate\_ocr.py
-
-|   |-- field\_extractor.py
-
-|   |-- receipt\_processor.py
-
+|   |-- quality_checker.py
+|   |-- data_validator.py
+|   |-- receipt_analytics.py
+|   |-- database.py
+|   |-- sync_csv_to_mysql.py
+|   |-- batch_processor.py
 |
-
+|-- tests/
+|   |-- test_api.py
+|
 |-- notebooks/
-
-|   |-- 1\_dataset\_exploration.ipynb
-
-|   |-- 02\_dataset\_analysis.ipynb
-
 |
-
 |-- data/
-
-&#x20;   |-- evaluation/
-
-&#x20;   |-- input/
-
-&#x20;   |-- processed/
-
-&#x20;   |-- test/
-
 ```
-
-
 
 Original receipt images and generated processing files are excluded from the public repository.
 
+## Processing Results
 
-
-\## Processing Results
-
-
-
-The pipeline was tested on a dataset of 200 receipt images.
-
-
+The pipeline was tested on 200 receipt images.
 
 | Metric | Result |
-
 |---|---:|
-
 | Total Receipts | 200 |
-
 | Successfully Processed | 200 |
-
 | Failed Processing | 0 |
-
 | Passed Quality Checks | 159 |
-
 | Passed with Information | 41 |
-
 | Need Review | 0 |
 
+**Note:** Successful processing means the pipeline completed without processing errors. Quality-check categories measure field completeness and validation, not independently verified extraction accuracy.
 
+## Installation
 
-\*\*Note:\*\* Successful processing means the pipeline completed without processing errors. Quality-check categories measure field completeness and validation, not independently verified extraction accuracy.
-
-
-
-\## Installation
-
-
-
-\### 1. Clone the repository
-
-
+### 1. Clone the repository
 
 ```bash
-
-git clone https://github.com/YOUR\_USERNAME/ai-receipt-processing.git
-
+git clone https://github.com/Gurup9059/ai-receipt-processing.git
 cd ai-receipt-processing
-
 ```
 
-
-
-\### 2. Create a virtual environment
-
-
+### 2. Create a virtual environment
 
 ```bash
-
 python -m venv venv
-
 ```
 
-
-
-\### 3. Activate the environment
-
-
+### 3. Activate the environment
 
 Windows:
 
-
-
 ```powershell
-
-venv\\Scripts\\activate
-
+venv\Scripts\activate
 ```
 
-
-
-\### 4. Install dependencies
-
-
+### 4. Install dependencies
 
 ```bash
-
-pip install -r requirements.txt
-
+python -m pip install -r requirements.txt
 ```
 
-
-
-\### 5. Configure the Gemini API key
-
-
+### 5. Configure environment variables
 
 Create a `.env` file in the project root:
 
-
-
 ```env
-
-GEMINI\_API\_KEY=your\_gemini\_api\_key
-
+GEMINI_API_KEY=your_gemini_api_key
+DB_HOST=localhost
+DB_USER=your_mysql_username
+DB_PASSWORD=your_mysql_password
+DB_NAME=receipt_processing
 ```
 
+Use the actual environment variable names expected by your application. Never upload `.env` or expose API keys and database credentials publicly.
 
+Ensure MySQL Server is running and the required database and table are configured.
 
-Never upload your `.env` file or expose your API key publicly.
-
-
-
-\### 6. Run the Streamlit dashboard
-
-
+### 6. Run the Streamlit dashboard
 
 ```bash
-
 streamlit run app.py
-
 ```
 
+### 7. Run the FastAPI backend
 
+```bash
+uvicorn api:app --reload
+```
 
-\## Dataset
+API base URL:
 
+```text
+http://127.0.0.1:8000
+```
 
+Swagger API documentation:
+
+```text
+http://127.0.0.1:8000/docs
+```
+
+### 8. Run automated tests
+
+```bash
+python -m pytest tests/test_api.py -v
+```
+
+## API Endpoints
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/` | API health check |
+| POST | `/process-receipt` | Upload and process a receipt |
+| GET | `/receipts` | Retrieve stored receipt records |
+
+## Dataset
 
 This project was developed using receipt images from the ICDAR 2019 SROIE dataset.
 
-
-
 Users should obtain the dataset from its official source and comply with its licensing and usage conditions.
 
+## Future Improvements
 
+- Docker-based deployment
+- Improved extraction accuracy evaluation
+- Human-in-the-loop correction workflow
+- Cloud deployment
+- Production monitoring and logging
 
-\## Future Improvements
-
-
-
-\- FastAPI backend integration
-
-\- Docker deployment
-
-\- MySQL database integration
-
-\- Improved extraction accuracy evaluation
-
-\- Human-in-the-loop correction workflow
-
-\- Cloud deployment
-
-\- Production monitoring and logging
-
-
-
-\## Author
-
-
+## Author
 
 AI / Generative AI Engineering Project
 
-
-
-\*\*Technologies:\*\* Python | PaddleOCR | Google Gemini | Generative AI | Streamlit
+**Technologies:** Python | PaddleOCR | Google Gemini | FastAPI | MySQL | Streamlit | Generative AI
