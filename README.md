@@ -23,12 +23,13 @@ The application also provides a FastAPI backend for receipt uploads and data ret
 - **Structured Data Extraction:** Extract merchant name, address, date, time, total amount, tax, and currency.
 - **Batch Processing:** Process multiple receipt images.
 - **Crash Recovery:** Isolate receipt processing using individual workers.
-- **Data Validation:** Validate extracted fields and identify incomplete information.
+- **Data Validation:** Validate extracted fields and identify incomplete or invalid information.
 - **OCR Recovery:** Save raw OCR text independently.
-- **Quality Assessment:** Categorize extraction results based on validation checks.
+- **Quality Assessment:** Categorize extraction results based on quality checks.
 - **MySQL Integration:** Store and retrieve receipt records.
 - **FastAPI Backend:** Upload receipts and retrieve processed information through REST API endpoints.
 - **Interactive Dashboard:** Explore receipt data, analytics, and individual extraction results using Streamlit.
+- **Manual Review:** Identify receipts requiring attention and download a review report.
 - **Automated Testing:** Validate API endpoints using pytest.
 
 ## Technology Stack
@@ -86,7 +87,7 @@ FastAPI Backend    Streamlit Dashboard
       |                  |
       v                  v
 Receipt Upload     Analytics and Reports
-and Retrieval
+and Retrieval      Manual Review
 ```
 
 ## Extracted Information
@@ -123,6 +124,7 @@ ai-receipt-processing/
 |   |-- receipt_analytics.py
 |   |-- database.py
 |   |-- sync_csv_to_mysql.py
+|   |-- sync_validation_to_mysql.py
 |   |-- batch_processor.py
 |
 |-- tests/
@@ -137,18 +139,32 @@ Original receipt images and generated processing files are excluded from the pub
 
 ## Processing Results
 
-The pipeline was tested on 200 receipt images.
+The OCR and AI extraction pipeline was tested on 200 receipt images.
 
 | Metric | Result |
 |---|---:|
 | Total Receipts | 200 |
 | Successfully Processed | 200 |
 | Failed Processing | 0 |
-| Passed Quality Checks | 159 |
+
+### Quality Assessment
+
+| Quality Category | Receipts |
+|---|---:|
+| Passed | 159 |
 | Passed with Information | 41 |
 | Need Review | 0 |
 
-**Note:** Successful processing means the pipeline completed without processing errors. Quality-check categories measure field completeness and validation, not independently verified extraction accuracy.
+### Data Validation Results
+
+| Validation Status | Receipts |
+|---|---:|
+| Valid | 189 |
+| Need Review | 9 |
+| Invalid | 2 |
+| Total Validated | 200 |
+
+**Note:** Quality assessment and data validation are separate checks. Successful processing means the pipeline completed without processing errors. Validation results identify missing or invalid extracted fields; they do not represent independently verified extraction accuracy.
 
 ## Installation
 
@@ -181,7 +197,7 @@ python -m pip install -r requirements.txt
 
 ### 5. Configure environment variables
 
-Create a `.env` file in the project root:
+Create a `.env` file in the project root and configure the Gemini API key and MySQL connection details.
 
 ```env
 GEMINI_API_KEY=your_gemini_api_key
@@ -191,7 +207,7 @@ DB_PASSWORD=your_mysql_password
 DB_NAME=receipt_processing
 ```
 
-Use the actual environment variable names expected by your application. Never upload `.env` or expose API keys and database credentials publicly.
+Use the exact environment variable names expected by your application. Never upload `.env` or expose API keys and database credentials publicly.
 
 Ensure MySQL Server is running and the required database and table are configured.
 
