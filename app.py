@@ -294,6 +294,7 @@ if not review_df.empty:
 
 
 
+
 # =====================================================
 # 7. SPENDING ANALYTICS
 # =====================================================
@@ -304,30 +305,83 @@ metric_col1, metric_col2, metric_col3 = st.columns(3)
 
 valid_totals = filtered_df.dropna(
     subset=["total_amount"]
+).copy()
+
+valid_tax = filtered_df.dropna(
+    subset=["tax_amount"]
+).copy()
+
+# Normalize currency labels without combining different currencies
+valid_totals["currency"] = (
+    valid_totals["currency"]
+    .fillna("Unknown")
+    .astype(str)
+    .str.strip()
+    .replace("", "Unknown")
+)
+
+valid_tax["currency"] = (
+    valid_tax["currency"]
+    .fillna("Unknown")
+    .astype(str)
+    .str.strip()
+    .replace("", "Unknown")
+)
+
+# Calculate receipt totals and averages separately by currency
+currency_totals = (
+    valid_totals.groupby("currency")["total_amount"]
+    .agg(total="sum", average="mean", count="count")
+    .reset_index()
+)
+
+# Calculate tax separately by currency
+currency_tax = (
+    valid_tax.groupby("currency")["tax_amount"]
+    .sum()
+    .reset_index()
 )
 
 metric_col1.metric(
-    "Receipts with Amount",
-    len(valid_totals)
+    "Total Receipts",
+    len(filtered_df)
 )
 
-metric_col2.metric(
-    "Average Receipt Amount",
-    f"{valid_totals['total_amount'].mean():,.2f}"
-    if not valid_totals.empty else "N/A"
-)
+with metric_col2:
+    st.markdown("**Receipt Amount by Currency**")
 
-metric_col3.metric(
-    "Extracted Tax Total",
-    f"{filtered_df['tax_amount'].sum():,.2f}"
-)
+    if not currency_totals.empty:
+        for _, row in currency_totals.iterrows():
+            currency = row["currency"]
+
+            st.write(
+                f"**{currency}**"
+            )
+            st.write(
+                f"Total: {row['total']:,.2f} | "
+                f"Average: {row['average']:,.2f}"
+            )
+    else:
+        st.write("N/A")
+
+with metric_col3:
+    st.markdown("**Extracted Tax by Currency**")
+
+    if not currency_tax.empty:
+        for _, row in currency_tax.iterrows():
+            st.write(
+                f"**{row['currency']}**: "
+                f"{row['tax_amount']:,.2f}"
+            )
+    else:
+        st.write("N/A")
 
 st.caption(
-    "Amounts are not converted between currencies. "
-    "Compare spending within the same currency only."
+    "All monetary totals and averages are calculated separately "
+    "by currency. No currency conversion or cross-currency addition "
+    "is performed."
 )
 
-st.divider()
 
 # =====================================================
 # 8. MERCHANT-WISE SPENDING

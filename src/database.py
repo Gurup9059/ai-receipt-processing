@@ -19,7 +19,7 @@ def get_connection():
 
 
 def save_receipt(result):
-    """Insert or update a receipt, including quality information."""
+    """Insert or update a receipt, including quality and performance metrics."""
 
     connection = get_connection()
     cursor = connection.cursor()
@@ -38,9 +38,16 @@ def save_receipt(result):
             error,
             quality_status,
             review_reason,
-            info_reason
+            info_reason,
+            prompt_token_count,
+            candidates_token_count,
+            total_token_count,
+            processing_time_seconds
         )
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        VALUES (
+            %s, %s, %s, %s, %s, %s, %s, %s, %s,
+            %s, %s, %s, %s, %s, %s, %s, %s
+        )
 
         ON DUPLICATE KEY UPDATE
             merchant_name = VALUES(merchant_name),
@@ -54,7 +61,11 @@ def save_receipt(result):
             error = VALUES(error),
             quality_status = VALUES(quality_status),
             review_reason = VALUES(review_reason),
-            info_reason = VALUES(info_reason)
+            info_reason = VALUES(info_reason),
+            prompt_token_count = VALUES(prompt_token_count),
+            candidates_token_count = VALUES(candidates_token_count),
+            total_token_count = VALUES(total_token_count),
+            processing_time_seconds = VALUES(processing_time_seconds)
     """
 
     values = (
@@ -70,7 +81,11 @@ def save_receipt(result):
         result.get("error"),
         result.get("quality_status"),
         result.get("review_reason"),
-        result.get("info_reason")
+        result.get("info_reason"),
+        result.get("prompt_token_count", 0),
+        result.get("candidates_token_count", 0),
+        result.get("total_token_count", 0),
+        result.get("processing_time_seconds", 0)
     )
 
     try:
@@ -111,7 +126,11 @@ def get_receipts():
                 info_reason,
                 validation_status,
                 validation_review_reason,
-                invalid_reason
+                invalid_reason,
+                prompt_token_count,
+                candidates_token_count,
+                total_token_count,
+                processing_time_seconds
             FROM receipts
             ORDER BY id
         """

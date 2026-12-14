@@ -1,270 +1,537 @@
-# AI-Powered Receipt Processing System
+# AI Receipt Processing System
 
-## Dashboard Preview
+An AI-powered receipt processing system that extracts structured information from receipt images using **PaddleOCR and Google Gemini 2.5 Flash**. The system validates extracted data, stores results in MySQL, and provides a Streamlit dashboard and FastAPI endpoints for receipt management.
 
-![AI Receipt Processing Dashboard](dashboard.png)
+## 1. Project Overview
 
-An AI-powered receipt processing application that extracts, validates, stores, and analyzes structured information from receipt images using PaddleOCR, Google Gemini, Python, FastAPI, MySQL, and Streamlit.
+Manual receipt processing is time-consuming and can introduce data-entry errors. This project automates receipt information extraction and validation using OCR and Large Language Models (LLMs).
 
-## Project Overview
+The system processes receipt images and extracts:
 
-This project automates receipt data extraction using Optical Character Recognition (OCR) and Large Language Models (LLMs).
+- Merchant name
+- Merchant address
+- Receipt date
+- Receipt time
+- Total amount
+- Tax amount
+- Currency
 
-PaddleOCR extracts text from receipt images, while Google Gemini converts unstructured OCR text into structured financial information.
+It also tracks processing status, Gemini token usage, and processing time.
 
-The extracted information is validated, assessed for quality, stored in MySQL, and displayed through an interactive Streamlit dashboard.
+## 2. Key Features
 
-The application also provides a FastAPI backend for receipt uploads and data retrieval.
+- **OCR Processing:** Extracts text from receipt images using PaddleOCR.
+- **AI-Powered Extraction:** Uses Google Gemini 2.5 Flash to convert OCR text into structured JSON.
+- **Data Validation:** Checks required fields, date formats, and monetary values.
+- **Accuracy Evaluation:** Compares extracted data against SROIE ground-truth labels.
+- **MySQL Integration:** Stores extracted receipt information and validation results.
+- **Streamlit Dashboard:** Displays receipt statistics, spending analytics, and review information.
+- **FastAPI Backend:** Provides API endpoints for receipt processing and retrieval.
+- **Failure Handling:** Captures OCR and Gemini processing errors and records failed receipts.
+- **Token Usage Tracking:** Records Gemini input, output, and total token counts.
+- **Processing Time Tracking:** Measures the time taken to process individual receipts.
+- **Cost Estimation:** Estimates Gemini API costs using token usage and configured pricing.
+- **Automated Testing:** Includes unit and API tests using pytest.
 
-## Key Features
-
-- **OCR Processing:** Extract text using PaddleOCR.
-- **AI-Powered Extraction:** Use Google Gemini to identify receipt information.
-- **Structured Data Extraction:** Extract merchant name, address, date, time, total amount, tax, and currency.
-- **Batch Processing:** Process multiple receipt images.
-- **Crash Recovery:** Isolate receipt processing using individual workers.
-- **Data Validation:** Validate extracted fields and identify incomplete or invalid information.
-- **OCR Recovery:** Save raw OCR text independently.
-- **Quality Assessment:** Categorize extraction results based on quality checks.
-- **MySQL Integration:** Store and retrieve receipt records.
-- **FastAPI Backend:** Upload receipts and retrieve processed information through REST API endpoints.
-- **Interactive Dashboard:** Explore receipt data, analytics, and individual extraction results using Streamlit.
-- **Manual Review:** Identify receipts requiring attention and download a review report.
-- **Automated Testing:** Validate API endpoints using pytest.
-
-## Technology Stack
+## 3. Technology Stack
 
 | Category | Technologies |
 |---|---|
 | Programming Language | Python |
 | OCR | PaddleOCR |
-| Generative AI | Google Gemini |
+| LLM | Google Gemini 2.5 Flash |
+| AI Integration | Google Gen AI SDK |
 | Data Processing | Pandas, NumPy |
-| Image Processing | OpenCV, Pillow |
 | Backend API | FastAPI |
+| Frontend Dashboard | Streamlit |
 | Database | MySQL |
-| Visualization | Plotly |
-| Dashboard | Streamlit |
 | Testing | Pytest |
-| Environment Management | Python Virtual Environment |
+| Environment Management | Python Virtual Environment, python-dotenv |
+| Version Control | Git, GitHub |
 
-## System Architecture
+## 4. System Architecture
 
-```text
-Receipt Images
-      |
-      v
-Image Preprocessing
-(OpenCV)
-      |
-      v
-PaddleOCR
-(Text Extraction)
-      |
-      v
-OCR Text
-      |
-      v
-Google Gemini
-(Structured Information Extraction)
-      |
-      v
-Extracted Receipt Data
-      |
-      v
-Data Validation
-      |
-      v
-Quality Assessment
-      |
-      v
-MySQL Database
-      |
-      +------------------+
-      |                  |
-      v                  v
-FastAPI Backend    Streamlit Dashboard
-      |                  |
-      v                  v
-Receipt Upload     Analytics and Reports
-and Retrieval      Manual Review
-```
+The processing workflow follows these steps:
 
-## Extracted Information
+1. Receipt images are provided as input.
+2. Images are resized when necessary to improve OCR stability.
+3. PaddleOCR extracts text from the receipt.
+4. Extracted text is sent to Gemini 2.5 Flash.
+5. Gemini identifies the requested receipt fields and returns structured JSON.
+6. Extracted information is validated.
+7. Processing results and validation information are stored in MySQL.
+8. The Streamlit dashboard displays receipt information and analytics.
+9. FastAPI provides backend endpoints for application integration.
 
-The system extracts:
-
-- Merchant Name
-- Merchant Address
-- Receipt Date
-- Receipt Time
-- Total Amount
-- Tax Amount
-- Currency
-
-## Project Structure
+### Architecture Flow
 
 ```text
-ai-receipt-processing/
-|
-|-- api.py
-|-- app.py
-|-- requirements.txt
-|-- README.md
-|-- .env.example
-|-- .gitignore
-|
-|-- src/
-|   |-- ocr_engine.py
-|   |-- llm_extractor.py
-|   |-- receipt_worker.py
-|   |-- pipeline.py
-|   |-- quality_checker.py
-|   |-- data_validator.py
-|   |-- receipt_analytics.py
-|   |-- database.py
-|   |-- sync_csv_to_mysql.py
-|   |-- sync_validation_to_mysql.py
-|   |-- batch_processor.py
-|
-|-- tests/
-|   |-- test_api.py
-|
-|-- notebooks/
-|
-|-- data/
+           Receipt Images
+                 |
+                 v
+          Image Preprocessing
+                 |
+                 v
+              PaddleOCR
+                 |
+                 v
+           Extracted OCR Text
+                 |
+                 v
+         Google Gemini 2.5 Flash
+                 |
+                 v
+          Structured JSON Data
+                 |
+                 v
+          Data Validation
+                 |
+                 v
+             MySQL DB
+                 |
+          +------+------+
+          |             |
+          v             v
+   Streamlit UI     FastAPI
+    Dashboard        Backend
 ```
 
-Original receipt images and generated processing files are excluded from the public repository.
+## 5. Dataset
 
-## Processing Results
+This project uses the **ICDAR 2019 SROIE dataset**.
 
-The OCR and AI extraction pipeline was tested on 200 receipt images.
+Dataset characteristics:
+
+- 200 receipt images used for this evaluation.
+- Ground-truth labels available for company, address, date, and total.
+- Receipt images contain different layouts, text styles, and image resolutions.
+
+The dataset's ground-truth fields are used to evaluate extraction accuracy.
+
+## 6. OCR and AI Extraction
+
+### PaddleOCR
+
+PaddleOCR is used to extract text from receipt images.
+
+The project uses PaddleOCR's PP-OCRv5 models.
+
+During testing, some high-resolution images caused native processing failures. Resizing images to 848 × 1200 pixels resolved the observed issue, allowing all 200 receipt images to complete the OCR and extraction pipeline successfully.
+
+### Google Gemini 2.5 Flash
+
+Gemini processes OCR text and extracts structured receipt information.
+
+The extraction prompt includes instructions for:
+
+- Identifying the correct merchant.
+- Prioritizing registered company names when clearly printed.
+- Extracting complete addresses.
+- Distinguishing dates from invoice numbers.
+- Identifying the final payable amount.
+- Separating tax from the final total.
+- Extracting currency only when explicitly identifiable.
+- Returning valid JSON without inventing missing information.
+
+Missing or unavailable values are represented as `null`.
+
+## 7. Field-Level Accuracy Evaluation
+
+The extracted results were compared with the SROIE ground-truth labels for 200 receipts.
+
+### Evaluation Results
+
+| Field | Correct Predictions | Accuracy |
+|---|---:|---:|
+| Company Name | 163 / 200 | 81.50% |
+| Address | 141 / 200 | 70.50% |
+| Date | 170 / 200 | 85.00% |
+| Total Amount | 195 / 200 | 97.50% |
+
+### Evaluation Method
+
+- Company name and address: Case, spaces, and punctuation are ignored during comparison.
+- Date: Calendar-date comparison is used.
+- Total amount: Numeric comparison with a tolerance of 0.01.
+- Missing predictions are counted as incorrect.
+
+These are individual field-level exact-match rates after normalization. They are not a single overall accuracy score.
+
+### Evaluation Limitations
+
+The accuracy evaluation covers only the four fields available in the SROIE ground truth:
+
+- Company name
+- Address
+- Date
+- Total amount
+
+Receipt time, tax amount, and currency are extracted by the system but are not included in this ground-truth accuracy evaluation.
+
+The extraction prompt was refined during development using observations from the same dataset. Therefore, the reported accuracy may be optimistic and should not be interpreted as independent benchmark performance. A separate unseen test dataset is recommended for unbiased evaluation.
+
+## 8. Data Validation
+
+A separate validation module checks the extracted receipt information.
+
+### Validation Rules
+
+| Field | Validation Rule |
+|---|---|
+| Merchant Name | Must not be empty |
+| Merchant Address | Must not be empty |
+| Receipt Date | Must be a valid date |
+| Total Amount | Must be numeric, finite, and greater than zero |
+| Tax Amount | Must be numeric, finite, and non-negative |
+| Missing Tax | Requires review |
+| Missing Required Information | Requires review |
+
+### Validation Results
+
+| Status | Receipts |
+|---|---:|
+| VALID | 189 |
+| REVIEW | 9 |
+| INVALID | 2 |
+| **Total** | **200** |
+
+Validation results represent data-quality checks, not extraction accuracy.
+
+The validation rules were developed and refined using this project dataset. They are rule-based checks rather than a separately trained machine-learning model.
+
+## 9. Streamlit Dashboard
+
+The Streamlit dashboard provides an interface for viewing and monitoring processed receipts.
+
+### Dashboard Features
+
+- Total receipt count.
+- Validation status overview.
+- Valid, review, and invalid receipt counts.
+- Receipt filtering and search.
+- Receipt details and extracted information.
+- Spending analytics.
+- Currency-specific receipt totals.
+- Currency-specific average receipt amounts.
+- Extracted tax totals by currency.
+- Receipt data visualization.
+- CSV export.
+- Manual review of receipts requiring attention.
+
+### Currency Handling
+
+Monetary values are grouped by currency.
+
+Different currencies are not added together, and no currency conversion is performed.
+
+## 10. FastAPI Backend
+
+The project includes a FastAPI backend for application integration.
+
+The API provides functionality for:
+
+- Checking API health.
+- Retrieving receipt information.
+- Processing receipt uploads.
+- Handling invalid file types.
+- Handling empty image uploads.
+
+Run the API using:
+
+```bash
+uvicorn api:app --reload
+```
+
+API documentation is available at:
+
+```text
+http://127.0.0.1:8000/docs
+```
+
+## 11. Gemini Token Usage and Processing Time
+
+The system records Gemini API usage information for instrumented receipt processing.
+
+Tracked metrics:
+
+- `prompt_token_count`
+- `candidates_token_count`
+- `total_token_count`
+- `processing_time_seconds`
+
+These metrics are saved in worker result JSON files and stored in MySQL.
+
+### Live Sample Measurement
+
+One live receipt was processed using Gemini 2.5 Flash.
 
 | Metric | Result |
 |---|---:|
-| Total Receipts | 200 |
-| Successfully Processed | 200 |
-| Failed Processing | 0 |
+| Input Tokens | 1,318 |
+| Output Tokens | 150 |
+| Total Tokens | 1,468 |
+| Processing Time | 16.204 seconds |
 
-### Quality Assessment
+These measurements represent one live sample, not the average across all 200 receipts.
 
-| Quality Category | Receipts |
+### Estimated Gemini API Cost
+
+The cost estimation script uses the following configured standard paid-tier pricing assumptions:
+
+- Input tokens: $0.30 per million tokens.
+- Output tokens: $2.50 per million tokens.
+
+For the instrumented sample:
+
+| Metric | Estimated Cost |
 |---|---:|
-| Passed | 159 |
-| Passed with Information | 41 |
-| Need Review | 0 |
+| Input Cost | $0.0003954 |
+| Output Cost | $0.0003750 |
+| Total Cost | $0.0007704 |
+| Estimated Cost for 200 Receipts | $0.154080 |
 
-### Data Validation Results
+The 200-receipt figure is a projection based on the single measured receipt's token usage. It is not the measured cost of processing all 200 receipts.
 
-| Validation Status | Receipts |
+Actual API charges may vary depending on model pricing, usage, billing terms, and other applicable charges.
+
+## 12. Error Handling
+
+The processing worker handles failures during OCR and Gemini extraction.
+
+Examples include:
+
+- Empty OCR text.
+- OCR processing exceptions.
+- Empty Gemini responses.
+- Invalid JSON responses.
+- Gemini responses that are not JSON objects.
+- Other processing exceptions.
+
+When processing fails, the worker records:
+
+- Receipt image filename.
+- Failed processing status.
+- Error message.
+- Available token usage.
+- Processing time.
+
+Failed receipts are saved as JSON results for troubleshooting.
+
+Automatic retries and retry scheduling are not currently implemented.
+
+## 13. Automated Testing
+
+The project uses pytest for automated testing.
+
+### Test Coverage
+
+| Test Module | Tests |
 |---|---:|
-| Valid | 189 |
-| Need Review | 9 |
-| Invalid | 2 |
-| Total Validated | 200 |
+| Data Validator | 17 |
+| Gemini Extractor | 7 |
+| Receipt Worker | 2 |
+| FastAPI | 4 |
+| **Total** | **30** |
 
-**Note:** Quality assessment and data validation are separate checks. Successful processing means the pipeline completed without processing errors. Validation results identify missing or invalid extracted fields; they do not represent independently verified extraction accuracy.
+### Test Results
 
-## Installation
+**30 tests passed.**
 
-### 1. Clone the repository
+The tests cover:
+
+- Data validation rules.
+- Gemini response parsing.
+- Empty and invalid extraction responses.
+- Successful receipt processing.
+- Failed receipt processing.
+- Token usage recording.
+- Processing time recording.
+- API health and receipt endpoints.
+- Invalid file type and empty upload handling.
+
+The tests use mocks for external services where appropriate. They do not represent 30 live OCR or Gemini API executions.
+
+### Run Tests
+
+```bash
+python -m pytest tests/test_data_validator.py tests/test_llm_extractor.py tests/test_receipt_worker.py tests/test_api.py -v
+```
+
+## 14. Project Folder Structure
+
+```text
+ai-receipt-processing/
+│
+├── data/
+│   ├── test/
+│   │   ├── images/
+│   │   └── evaluation_labels.csv
+│   │
+│   └── processed/
+│       ├── worker_results/
+│       ├── pipeline_results_v3.csv
+│       ├── validated_receipts.csv
+│       ├── accuracy_evaluation.csv
+│       └── accuracy_summary.csv
+│
+├── src/
+│   ├── ocr_engine.py
+│   ├── llm_extractor.py
+│   ├── receipt_worker.py
+│   ├── pipeline.py
+│   ├── data_validator.py
+│   ├── database.py
+│   └── sync_validation_to_mysql.py
+│
+├── tests/
+│   ├── test_data_validator.py
+│   ├── test_llm_extractor.py
+│   ├── test_receipt_worker.py
+│   └── test_api.py
+│
+├── app.py
+├── api.py
+├── evaluate_accuracy.py
+├── estimate_gemini_cost.py
+├── requirements.txt
+├── README.md
+└── .gitignore
+```
+
+Some generated data files and local configuration files are excluded from version control.
+
+## 15. Installation and Setup
+
+### Step 1: Clone the Repository
 
 ```bash
 git clone https://github.com/Gurup9059/ai-receipt-processing.git
+```
+
+```bash
 cd ai-receipt-processing
 ```
 
-### 2. Create a virtual environment
+### Step 2: Create a Virtual Environment
 
 ```bash
 python -m venv venv
 ```
 
-### 3. Activate the environment
-
-Windows:
+Activate it on Windows:
 
 ```powershell
-venv\Scripts\activate
+.\venv\Scripts\Activate.ps1
 ```
 
-### 4. Install dependencies
+### Step 3: Install Dependencies
 
 ```bash
-python -m pip install -r requirements.txt
+pip install -r requirements.txt
 ```
 
-### 5. Configure environment variables
+### Step 4: Configure Environment Variables
 
-Create a `.env` file in the project root and configure the Gemini API key and MySQL connection details.
+Create a `.env` file in the project root:
 
 ```env
 GEMINI_API_KEY=your_gemini_api_key
+
 DB_HOST=localhost
 DB_USER=your_mysql_username
 DB_PASSWORD=your_mysql_password
 DB_NAME=receipt_processing
 ```
 
-Use the exact environment variable names expected by your application. Never upload `.env` or expose API keys and database credentials publicly.
+Use your own credentials. Never commit the `.env` file or expose API keys and database passwords publicly.
 
-Ensure MySQL Server is running and the required database and table are configured.
+### Step 5: Configure MySQL
 
-### 6. Run the Streamlit dashboard
+Create the database:
+
+```sql
+CREATE DATABASE receipt_processing;
+```
+
+Configure the database table using the project's database setup and schema.
+
+### Step 6: Run the Streamlit Dashboard
 
 ```bash
 streamlit run app.py
 ```
 
-### 7. Run the FastAPI backend
+### Step 7: Run the FastAPI Backend
 
 ```bash
 uvicorn api:app --reload
 ```
 
-API base URL:
+## 16. Running the Project
 
-```text
-http://127.0.0.1:8000
-```
-
-Swagger API documentation:
-
-```text
-http://127.0.0.1:8000/docs
-```
-
-### 8. Run automated tests
+### Run Receipt Processing
 
 ```bash
-python -m pytest tests/test_api.py -v
+python -m src.pipeline
 ```
 
-## API Endpoints
+### Run Data Validation
 
-| Method | Endpoint | Description |
-|---|---|---|
-| GET | `/` | API health check |
-| POST | `/process-receipt` | Upload and process a receipt |
-| GET | `/receipts` | Retrieve stored receipt records |
+```bash
+python -m src.data_validator
+```
 
-## Dataset
+Use the project's configured validation execution command if the module exposes a different entry point.
 
-This project was developed using receipt images from the ICDAR 2019 SROIE dataset.
+### Evaluate Extraction Accuracy
 
-Users should obtain the dataset from its official source and comply with its licensing and usage conditions.
+```bash
+python evaluate_accuracy.py
+```
 
-## Future Improvements
+### Estimate Gemini API Cost
 
-- Docker-based deployment
-- Improved extraction accuracy evaluation
-- Human-in-the-loop correction workflow
-- Cloud deployment
-- Production monitoring and logging
+```bash
+python estimate_gemini_cost.py
+```
 
-## Author
+### Run Automated Tests
 
-AI / Generative AI Engineering Project
+```bash
+python -m pytest tests/test_data_validator.py tests/test_llm_extractor.py tests/test_receipt_worker.py tests/test_api.py -v
+```
 
-**Technologies:** Python | PaddleOCR | Google Gemini | FastAPI | MySQL | Streamlit | Generative AI
+## 17. Future Improvements
+
+- Evaluate on an independent receipt dataset.
+- Improve merchant and address extraction accuracy.
+- Add automatic retry and backoff for transient API failures.
+- Add asynchronous receipt processing.
+- Improve OCR handling for low-quality and rotated images.
+- Add authentication and authorization to the API.
+- Add production deployment using Docker.
+- Add monitoring and structured application logging.
+- Expand ground-truth evaluation to tax, currency, and time when suitable labels are available.
+- Improve cost and latency benchmarking across a larger instrumented sample.
+
+## 18. Conclusion
+
+This project demonstrates an end-to-end AI-powered receipt processing workflow combining OCR, Large Language Models, data validation, database integration, API development, and dashboard visualization.
+
+The system successfully processed 200 SROIE receipt images and achieved the following normalized field-level accuracy:
+
+- Company name: 81.50%
+- Address: 70.50%
+- Date: 85.00%
+- Total amount: 97.50%
+
+It also includes rule-based validation, MySQL storage, API integration, automated tests, and Gemini usage monitoring.
+
+The project demonstrates how Generative AI and traditional data-processing techniques can be combined to automate financial document processing.
+
+## 19. Author
+
+**AI / Generative AI Project**
+
+GitHub Repository:  
+https://github.com/Gurup9059/ai-receipt-processing

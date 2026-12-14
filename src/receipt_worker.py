@@ -1,10 +1,15 @@
 
 import sys
 import json
+import time
 from pathlib import Path
 
 from src.ocr_engine import ReceiptOCR
-from src.llm_extractor import extract_receipt_data
+from src.llm_extractor import (
+    extract_receipt_data,
+    get_last_usage_data,
+    reset_last_usage_data
+)
 
 
 def process_receipt(image_path, output_path):
@@ -12,10 +17,14 @@ def process_receipt(image_path, output_path):
     image_path = Path(image_path)
     output_path = Path(output_path)
 
+    start_time = time.perf_counter()
+
+    reset_last_usage_data()
+
     try:
         print(f"Processing: {image_path.name}", flush=True)
 
-        # Step 1: Initialize OCR independently
+        # Step 1: Initialize OCR
         ocr_engine = ReceiptOCR()
 
         # Step 2: Extract OCR text
@@ -39,7 +48,6 @@ def process_receipt(image_path, output_path):
     except Exception as e:
 
         print(f"Processing failed: {e}", flush=True)
-        
 
         result = {
             "image_file": image_path.name,
@@ -47,13 +55,25 @@ def process_receipt(image_path, output_path):
             "error": str(e)
         }
 
-    # Save result for the main pipeline
+    # Save Gemini token usage
+    result.update(get_last_usage_data())
+
+    # Record processing time
+    result["processing_time_seconds"] = round(
+        time.perf_counter() - start_time, 3
+    )
+
+    # Save result JSON
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     with open(output_path, "w", encoding="utf-8") as file:
         json.dump(result, file, ensure_ascii=False, default=str)
 
-    print("Worker finished", flush=True)
+    print(
+        f"Worker finished in {result['processing_time_seconds']} seconds",
+        flush=True
+    )
+
     return result
 
 

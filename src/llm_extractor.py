@@ -26,10 +26,39 @@ MODEL_NAME = "gemini-2.5-flash"
 
 
 # ==========================================
-# 2. GEMINI RECEIPT EXTRACTION
+# 2. TOKEN USAGE STORAGE
+# ==========================================
+
+LAST_USAGE_DATA = {
+    "prompt_token_count": 0,
+    "candidates_token_count": 0,
+    "total_token_count": 0
+}
+
+
+def reset_last_usage_data():
+
+    global LAST_USAGE_DATA
+
+    LAST_USAGE_DATA = {
+        "prompt_token_count": 0,
+        "candidates_token_count": 0,
+        "total_token_count": 0
+    }
+
+
+def get_last_usage_data():
+
+    return LAST_USAGE_DATA.copy()
+
+
+# ==========================================
+# 3. GEMINI RECEIPT EXTRACTION
 # ==========================================
 
 def extract_receipt_data(ocr_text):
+
+    global LAST_USAGE_DATA
 
     if not ocr_text or not str(ocr_text).strip():
         raise ValueError("OCR text is empty")
@@ -48,8 +77,6 @@ FIELDS:
 5. total_amount
 6. tax_amount
 7. currency
-
-
 
 MERCHANT EXTRACTION RULES:
 
@@ -80,9 +107,6 @@ MERCHANT EXTRACTION RULES:
 - If the legal company name cannot be identified,
   use the clearly identifiable trading or storefront name.
 - Never invent a company name.
-
-
-
 
 ADDRESS RULES:
 
@@ -155,11 +179,40 @@ EXPECTED JSON FORMAT:
 }}
 """
 
-    # Call Gemini API
+    # ======================================
+    # CALL GEMINI API
+    # ======================================
+
     response = client.models.generate_content(
         model=MODEL_NAME,
         contents=prompt
     )
+
+    # ======================================
+    # CAPTURE TOKEN USAGE
+    # ======================================
+
+    usage = getattr(response, "usage_metadata", None)
+
+    LAST_USAGE_DATA = {
+        "prompt_token_count": getattr(
+            usage, "prompt_token_count", 0
+        ) or 0,
+
+        "candidates_token_count": getattr(
+            usage, "candidates_token_count", 0
+        ) or 0,
+
+        "total_token_count": getattr(
+            usage, "total_token_count", 0
+        ) or 0
+    }
+
+    print("Gemini token usage:", LAST_USAGE_DATA)
+
+    # ======================================
+    # VALIDATE GEMINI RESPONSE
+    # ======================================
 
     if not response.text:
         raise ValueError("Gemini returned an empty response")
@@ -207,7 +260,7 @@ EXPECTED JSON FORMAT:
 
 
 # ==========================================
-# 3. PROCESS OLD OCR CSV RESULTS
+# 4. PROCESS OLD OCR CSV RESULTS
 # ==========================================
 
 def process_ocr_results(input_csv, output_csv):
@@ -232,7 +285,11 @@ Status: {row.get('status')}
 
         try:
 
+            reset_last_usage_data()
+
             extracted = extract_receipt_data(ocr_text)
+
+            extracted.update(get_last_usage_data())
 
             extracted["image_file"] = row["image_file"]
             extracted["status"] = "SUCCESS"
@@ -246,11 +303,15 @@ Status: {row.get('status')}
 
             print("Extraction failed:", e)
 
-            results.append({
+            failed_result = {
                 "image_file": row["image_file"],
                 "status": "FAILED",
                 "error": str(e)
-            })
+            }
+
+            failed_result.update(get_last_usage_data())
+
+            results.append(failed_result)
 
     output_df = pd.DataFrame(results)
 
@@ -267,7 +328,7 @@ Status: {row.get('status')}
 
 
 # ==========================================
-# 4. MAIN EXECUTION
+# 5. MAIN EXECUTION
 # ==========================================
 
 if __name__ == "__main__":
