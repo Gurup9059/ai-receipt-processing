@@ -2,149 +2,130 @@
 from pathlib import Path
 import pandas as pd
 
-
-INPUT_FILE = Path("data/processed/pipeline_results.csv")
-
+INPUT_FILE = Path("data/processed/pipeline_results_v3.csv")
 OUTPUT_FILE = Path("data/processed/validated_receipts.csv")
 
 
 def validate_merchant_name(value):
-
     return pd.notna(value) and bool(str(value).strip())
 
 
 def validate_merchant_address(value):
-
     return pd.notna(value) and bool(str(value).strip())
 
 
 def validate_receipt_date(value):
-
     if pd.isna(value) or not str(value).strip():
         return False
 
     try:
         pd.to_datetime(str(value).strip(), format="mixed", dayfirst=True)
         return True
-
     except (ValueError, TypeError):
         return False
 
 
 def validate_total_amount(value):
-
-    try:
-        return float(value) > 0
-
-    except (ValueError, TypeError):
-        return False
-
-
-def validate_tax_amount(value):
-
     try:
         amount = float(value)
-
-        return amount >= 0
-
+        return pd.notna(amount) and amount > 0 and amount != float("inf")
     except (ValueError, TypeError):
         return False
 
 
 def validate_receipt(row):
+    review_reasons = []
+    invalid_reasons = []
 
-    checks = {
-        "merchant_name_valid": validate_merchant_name(
-            row.get("merchant_name")
-        ),
+    def is_missing(value):
+        return pd.isna(value) or not str(value).strip()
 
-        "merchant_address_valid": validate_merchant_address(
-            row.get("merchant_address")
-        ),
+    # Merchant name
+    merchant_name_valid = validate_merchant_name(row.get("merchant_name"))
+    if not merchant_name_valid:
+        review_reasons.append("Missing merchant name")
 
-        "receipt_date_valid": validate_receipt_date(
-            row.get("receipt_date")
-        ),
+    # Merchant address
+    merchant_address_valid = validate_merchant_address(
+        row.get("merchant_address")
+    )
+    if not merchant_address_valid:
+        review_reasons.append("Missing merchant address")
 
-        "total_amount_valid": validate_total_amount(
-            row.get("total_amount")
-        ),
+    # Receipt date
+    receipt_date = row.get("receipt_date")
+    receipt_date_valid = validate_receipt_date(receipt_date)
 
-        "tax_amount_valid": validate_tax_amount(
-            row.get("tax_amount")
-        )
-    }
+    if is_missing(receipt_date):
+        review_reasons.append("Missing receipt date")
+    elif not receipt_date_valid:
+        invalid_reasons.append("Invalid receipt date format")
 
-    tax_value = row.get("tax_amount")
+    # Total amount
+    total_amount_valid = validate_total_amount(row.get("total_amount"))
+    if not total_amount_valid:
+        invalid_reasons.append("Missing or invalid total amount")
 
-    try:
-        tax_value = float(tax_value)
-    except (ValueError, TypeError):
-        tax_value = None
+    # Tax amount
+    tax_amount = row.get("tax_amount")
+    tax_amount_valid = False
 
-    if not all(checks.values()):
+    if is_missing(tax_amount):
+        review_reasons.append("Missing tax amount")
+    else:
+        try:
+            tax_value = float(tax_amount)
+
+            if pd.notna(tax_value) and tax_value >= 0 and tax_value != float("inf"):
+                tax_amount_valid = True
+            else:
+                invalid_reasons.append("Invalid or negative tax amount")
+
+        except (ValueError, TypeError):
+            invalid_reasons.append("Invalid tax amount")
+
+    # Final status
+    if invalid_reasons:
         status = "INVALID"
-
-    elif tax_value is None or tax_value < 0:
+    elif review_reasons:
         status = "REVIEW"
-
     else:
         status = "VALID"
 
-    checks["validation_status"] = status
-
-    return checks
+    return {
+        "merchant_name_valid": merchant_name_valid,
+        "merchant_address_valid": merchant_address_valid,
+        "receipt_date_valid": receipt_date_valid,
+        "total_amount_valid": total_amount_valid,
+        "tax_amount_valid": tax_amount_valid,
+        "validation_status": status,
+        "review_reason": "; ".join(review_reasons),
+        "invalid_reason": "; ".join(invalid_reasons)
+    }
 
 
 def run_validation():
-
     if not INPUT_FILE.exists():
-        print("Pipeline results file not found.")
+        print(f"Pipeline results file not found: {INPUT_FILE}")
         return
 
     df = pd.read_csv(INPUT_FILE)
-
     df = df[df["status"] == "SUCCESS"].copy()
 
-    validation_results = df.apply(
-        validate_receipt,
-        axis=1
-    )
+    validation_results = df.apply(validate_receipt, axis=1)
+    validation_df = pd.DataFrame(validation_results.tolist(), index=df.index)
 
-    validation_df = pd.DataFrame(
-        validation_results.tolist(),
-        index=df.index
-    )
+    final_df = pd.concat([df, validation_df], axis=1)
 
-    final_df = pd.concat(
-        [df, validation_df],
-        axis=1
-    )
-
-    OUTPUT_FILE.parent.mkdir(
-        parents=True,
-        exist_ok=True
-    )
-
-    final_df.to_csv(
-        OUTPUT_FILE,
-        index=False
-    )
+    OUTPUT_FILE.parent.mkdir(parents=True, exist_ok=True)
+    final_df.to_csv(OUTPUT_FILE, index=False)
 
     print("\n========== VALIDATION SUMMARY ==========")
-
     print(f"Total receipts: {len(final_df)}")
-
-    for status in ["VALID", "INVALID", "REVIEW"]:
-
-        count = (
-            final_df["validation_status"] == status
-        ).sum()
-
-        print(f"{status}: {count}")
-
+    print(f"VALID: {(final_df['validation_status'] == 'VALID').sum()}")
+    print(f"INVALID: {(final_df['validation_status'] == 'INVALID').sum()}")
+    print(f"REVIEW: {(final_df['validation_status'] == 'REVIEW').sum()}")
     print(f"\nSaved to: {OUTPUT_FILE}")
-
     print("========================================")
 
 

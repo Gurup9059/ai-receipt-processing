@@ -49,15 +49,40 @@ FIELDS:
 6. tax_amount
 7. currency
 
+
+
 MERCHANT EXTRACTION RULES:
 
-- Merchant name is usually printed at the top.
-- Carefully inspect the first 5 non-empty lines.
-- Look for company names, shop names and business names.
-- Extract the actual business name.
-- Do not include registration numbers in merchant_name.
-- Do not return null if a recognizable merchant name exists.
-- Preserve the printed business name.
+- Identify the merchant that issued the receipt, not a product,
+  item, customer, or unrelated business mentioned in the text.
+- Prioritize the registered company or legal business name
+  when it is explicitly printed on the receipt.
+- Look especially at the first 10 non-empty OCR lines.
+- Company names may contain legal suffixes such as:
+  SDN BHD, SDN. BHD., BHD, S/B, PTE LTD or LTD.
+- If both a registered company name and a storefront,
+  restaurant, or trading brand are printed, prefer the
+  registered company name when clearly identifiable.
+- For example, if the receipt contains:
+  UNIHAKKA INTERNATIONAL SDN BHD
+  ...
+  BAR WANG RICE@PERMAS JAYA
+  return UNIHAKKA INTERNATIONAL SDN BHD.
+- Do not select item names, product descriptions,
+  slogans, advertisements, social media references,
+  or promotional text as the merchant name.
+- Do not select a company name appearing only in an
+  unrelated footer or advertisement.
+- Do not remove meaningful words or legal suffixes
+  from the selected company name.
+- Do not include company registration numbers.
+- Preserve the printed spelling as closely as possible.
+- If the legal company name cannot be identified,
+  use the clearly identifiable trading or storefront name.
+- Never invent a company name.
+
+
+
 
 ADDRESS RULES:
 

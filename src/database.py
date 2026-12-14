@@ -108,7 +108,10 @@ def get_receipts():
                 error,
                 quality_status,
                 review_reason,
-                info_reason
+                info_reason,
+                validation_status,
+                validation_review_reason,
+                invalid_reason
             FROM receipts
             ORDER BY id
         """

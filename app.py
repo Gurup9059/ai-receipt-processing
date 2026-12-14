@@ -136,6 +136,7 @@ if include_missing_currency:
 
 filtered_df = filtered_df[currency_mask].copy()
 
+
 # =====================================================
 # 6. RECEIPT PROCESSING OVERVIEW
 # =====================================================
@@ -164,6 +165,134 @@ col3.metric("Passed with Info", passed_with_info)
 col4.metric("Need Review", need_review)
 
 st.divider()
+
+
+# =====================================================
+# 6.1 DATA VALIDATION OVERVIEW
+# =====================================================
+
+st.subheader("✅ Data Validation Overview")
+
+validation_col1, validation_col2, validation_col3, validation_col4 = st.columns(4)
+
+validation_total = filtered_df["validation_status"].notna().sum()
+
+validation_passed = (
+    filtered_df["validation_status"] == "VALID"
+).sum()
+
+validation_review = (
+    filtered_df["validation_status"] == "REVIEW"
+).sum()
+
+validation_invalid = (
+    filtered_df["validation_status"] == "INVALID"
+).sum()
+
+validation_col1.metric("Validated Receipts", validation_total)
+validation_col2.metric("Valid", validation_passed)
+validation_col3.metric("Need Review", validation_review)
+validation_col4.metric("Invalid", validation_invalid)
+
+st.divider()
+
+
+# =====================================================
+# 6.2 MANUAL REVIEW REQUIRED
+# =====================================================
+
+st.subheader("🔍 Receipts Requiring Manual Review")
+
+review_df = filtered_df[
+    filtered_df["validation_status"].isin(["REVIEW", "INVALID"])
+].copy()
+
+if not review_df.empty:
+
+    review_columns = [
+        "image_file",
+        "merchant_name",
+        "receipt_date",
+        "total_amount",
+        "tax_amount",
+        "validation_status",
+        "validation_review_reason",
+        "invalid_reason"
+    ]
+
+    st.dataframe(
+        review_df[review_columns],
+        use_container_width=True,
+        hide_index=True
+    )
+
+    st.caption(f"{len(review_df)} receipts require manual attention.")
+
+    review_csv = review_df[review_columns].to_csv(index=False).encode("utf-8")
+
+    st.download_button(
+        label="Download Manual Review Report",
+        data=review_csv,
+        file_name="manual_review_report.csv",
+        mime="text/csv"
+    )
+
+else:
+    st.success("No receipts require manual review.")
+
+st.divider()
+
+# =====================================================
+# 6.3 RECEIPT IMAGE PREVIEW
+# =====================================================
+
+st.subheader("🖼️ Review Receipt Image")
+
+if not review_df.empty:
+
+    selected_image = st.selectbox(
+        "Select a receipt to inspect",
+        review_df["image_file"].tolist()
+    )
+
+    image_path = IMAGE_FOLDER / selected_image
+
+    if image_path.exists():
+
+        selected_receipt = review_df[
+            review_df["image_file"] == selected_image
+        ].iloc[0]
+
+        col1, col2 = st.columns(2)
+
+        with col1:
+            st.image(
+                str(image_path),
+                caption=selected_image,
+                use_container_width=True
+            )
+
+        with col2:
+            st.write("### Receipt Details")
+            st.write("Merchant:", selected_receipt["merchant_name"])
+            st.write("Date:", selected_receipt["receipt_date"])
+            st.write("Total:", selected_receipt["total_amount"])
+            st.write("Tax:", selected_receipt["tax_amount"])
+            st.write("Validation:", selected_receipt["validation_status"])
+            st.write(
+                "Review Reason:",
+                selected_receipt["validation_review_reason"]
+            )
+            st.write(
+                "Invalid Reason:",
+                selected_receipt["invalid_reason"]
+            )
+
+    else:
+        st.warning("Receipt image not found.")
+
+
+
 
 # =====================================================
 # 7. SPENDING ANALYTICS

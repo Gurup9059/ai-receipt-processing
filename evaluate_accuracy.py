@@ -1,0 +1,173 @@
+﻿
+import csv
+import re
+import unicodedata
+from pathlib import Path
+from datetime import datetime
+from decimal import Decimal, InvalidOperation
+
+BASE = Path(__file__).resolve().parent
+LABELS = BASE / "data/test/evaluation_labels.csv"
+PREDICTIONS = BASE / "data/processed/pipeline_results_v3.csv"
+OUTPUT = BASE / "data/processed"
+
+
+def read_csv(path):
+    with open(path, "r", encoding="utf-8-sig", newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def normalize_text(value):
+    if not value:
+        return ""
+    value = unicodedata.normalize("NFKC", str(value)).lower()
+    value = "".join(
+        " " if unicodedata.category(c).startswith("P") else c
+        for c in value
+    )
+    return " ".join(value.split())
+
+
+def normalize_date(value):
+    if not value:
+        return ""
+    for fmt in ("%d/%m/%Y", "%d/%m/%y", "%Y-%m-%d",
+                "%d-%m-%Y", "%d-%m-%y"):
+        try:
+            return datetime.strptime(str(value).strip(), fmt).date().isoformat()
+        except ValueError:
+            pass
+    return ""
+
+
+def normalize_amount(value):
+    if value is None or not str(value).strip():
+        return None
+    cleaned = str(value).strip().replace(",", "")
+    cleaned = re.sub(r"[^0-9.\-]", "", cleaned)
+    try:
+        return Decimal(cleaned)
+    except InvalidOperation:
+        return None
+
+
+labels = read_csv(LABELS)
+predictions = read_csv(PREDICTIONS)
+
+prediction_map = {
+    row["image_file"].strip(): row
+    for row in predictions
+    if row.get("image_file")
+}
+
+fields = {
+    "merchant_name": "company",
+    "merchant_address": "address",
+    "receipt_date": "date",
+    "total_amount": "total",
+}
+
+summary = []
+details = []
+
+for predicted_field, actual_field in fields.items():
+    evaluated = correct = missing = 0
+
+    for label in labels:
+        image_file = label.get("image_file", "").strip()
+        actual = label.get(actual_field, "").strip()
+        prediction = prediction_map.get(image_file, {})
+        predicted = str(prediction.get(predicted_field) or "").strip()
+
+        if not actual:
+            continue
+
+        evaluated += 1
+        match = False
+        difference = ""
+
+        if not predicted:
+            missing += 1
+            result = "MISSING_PREDICTION"
+
+        elif predicted_field in ("merchant_name", "merchant_address"):
+            match = normalize_text(actual) == normalize_text(predicted)
+            result = "CORRECT" if match else "INCORRECT"
+
+        elif predicted_field == "receipt_date":
+            actual_date = normalize_date(actual)
+            predicted_date = normalize_date(predicted)
+            if not actual_date or not predicted_date:
+                result = "UNPARSEABLE_DATE"
+            else:
+                match = actual_date == predicted_date
+                result = "CORRECT" if match else "INCORRECT"
+
+        else:
+            actual_amount = normalize_amount(actual)
+            predicted_amount = normalize_amount(predicted)
+            if actual_amount is None or predicted_amount is None:
+                result = "UNPARSEABLE_AMOUNT"
+            else:
+                difference = str(abs(actual_amount - predicted_amount))
+                match = abs(actual_amount - predicted_amount) <= Decimal("0.01")
+                result = "CORRECT" if match else "INCORRECT"
+
+        if match:
+            correct += 1
+
+        details.append({
+            "image_file": image_file,
+            "field": predicted_field,
+            "ground_truth": actual,
+            "prediction": predicted,
+            "result": result,
+            "absolute_amount_difference": difference,
+        })
+
+    summary.append({
+        "field": predicted_field,
+        "evaluated": evaluated,
+        "correct": correct,
+        "incorrect_or_unparseable": evaluated - correct - missing,
+        "missing_predictions": missing,
+        "accuracy_percent": round(correct / evaluated * 100, 2) if evaluated else 0,
+    })
+
+
+OUTPUT.mkdir(parents=True, exist_ok=True)
+
+with open(OUTPUT / "field_accuracy_summary.csv", "w",
+          encoding="utf-8-sig", newline="") as f:
+    writer = csv.DictWriter(f, fieldnames=summary[0].keys())
+    writer.writeheader()
+    writer.writerows(summary)
+
+with open(OUTPUT / "field_accuracy_details.csv", "w",
+          encoding="utf-8-sig", newline="") as f:
+    writer = csv.DictWriter(f, fieldnames=details[0].keys())
+    writer.writeheader()
+    writer.writerows(details)
+
+print("\nFIELD-LEVEL EXTRACTION ACCURACY")
+print("-" * 65)
+
+for item in summary:
+    print(
+        f"{item['field']:20} "
+        f"{item['correct']}/{item['evaluated']} correct | "
+        f"{item['accuracy_percent']}%"
+    )
+
+matched = sum(
+    1 for x in labels
+    if x.get("image_file", "").strip() in prediction_map
+)
+
+print("-" * 65)
+print(f"Ground-truth receipts: {len(labels)}")
+print(f"Prediction receipts:   {len(predictions)}")
+print(f"Matched receipts:      {matched}")
+print("\nReports saved:")
+print(OUTPUT / "field_accuracy_summary.csv")
+print(OUTPUT / "field_accuracy_details.csv")
