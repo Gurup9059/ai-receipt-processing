@@ -42,9 +42,13 @@ if st.sidebar.button("🔄 Refresh Database Data"):
 
 try:
     df = load_data()
+   
+
+    # Exclude the extra API test record
+    df = df[df["validation_status"].notna()].copy()
 
     st.sidebar.success("Connected to MySQL")
-
+    
 except Exception as e:
     st.error(f"Could not load data from MySQL: {e}")
     st.stop()
@@ -110,6 +114,7 @@ selected_statuses = st.sidebar.multiselect(
 
 filtered_df = df[
     df["quality_status"].isin(selected_statuses)
+    | df["quality_status"].isna()
 ].copy()
 
 currencies = sorted(

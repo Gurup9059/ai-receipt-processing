@@ -132,7 +132,8 @@ def get_receipts():
                 total_token_count,
                 processing_time_seconds
             FROM receipts
-            ORDER BY id
+WHERE validation_status IS NOT NULL
+ORDER BY id
         """
 
         return pd.read_sql(query, connection)
