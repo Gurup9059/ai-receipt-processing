@@ -17,6 +17,7 @@ def valid_receipt():
         "receipt_date": "22/08/2017",
         "total_amount": 100.00,
         "tax_amount": 0.00,
+        "confidence_status": "HIGH",
     }
 
 

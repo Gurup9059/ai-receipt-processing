@@ -38,3 +38,11 @@ notebooks/data/
 data/test/
 notebooks/data/
 notebooks/
+# Assignment experiment data and generated outputs
+data/splits/
+data/evaluation/ocr_comparison.csv
+data/processed/*.json
+
+# Keep evaluation notebook; exclude notebook datasets
+!notebooks/
+!notebooks/*.ipynb

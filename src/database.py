@@ -3,7 +3,6 @@ import os
 import mysql.connector
 from dotenv import load_dotenv
 
-# Load database credentials from .env
 load_dotenv()
 
 
@@ -19,7 +18,7 @@ def get_connection():
 
 
 def save_receipt(result):
-    """Insert or update a receipt, including quality and performance metrics."""
+    """Insert or update a receipt, including confidence and performance metrics."""
 
     connection = get_connection()
     cursor = connection.cursor()
@@ -39,6 +38,8 @@ def save_receipt(result):
             quality_status,
             review_reason,
             info_reason,
+            confidence_status,
+            confidence_reason,
             prompt_token_count,
             candidates_token_count,
             total_token_count,
@@ -46,7 +47,7 @@ def save_receipt(result):
         )
         VALUES (
             %s, %s, %s, %s, %s, %s, %s, %s, %s,
-            %s, %s, %s, %s, %s, %s, %s, %s
+            %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
         )
 
         ON DUPLICATE KEY UPDATE
@@ -62,6 +63,8 @@ def save_receipt(result):
             quality_status = VALUES(quality_status),
             review_reason = VALUES(review_reason),
             info_reason = VALUES(info_reason),
+            confidence_status = VALUES(confidence_status),
+            confidence_reason = VALUES(confidence_reason),
             prompt_token_count = VALUES(prompt_token_count),
             candidates_token_count = VALUES(candidates_token_count),
             total_token_count = VALUES(total_token_count),
@@ -82,6 +85,8 @@ def save_receipt(result):
         result.get("quality_status"),
         result.get("review_reason"),
         result.get("info_reason"),
+        result.get("confidence_status"),
+        result.get("confidence_reason"),
         result.get("prompt_token_count", 0),
         result.get("candidates_token_count", 0),
         result.get("total_token_count", 0),
@@ -124,6 +129,8 @@ def get_receipts():
                 quality_status,
                 review_reason,
                 info_reason,
+                confidence_status,
+                confidence_reason,
                 validation_status,
                 validation_review_reason,
                 invalid_reason,
@@ -132,8 +139,8 @@ def get_receipts():
                 total_token_count,
                 processing_time_seconds
             FROM receipts
-WHERE validation_status IS NOT NULL
-ORDER BY id
+            WHERE validation_status IS NOT NULL
+            ORDER BY id
         """
 
         return pd.read_sql(query, connection)

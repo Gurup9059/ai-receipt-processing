@@ -170,6 +170,68 @@ Receipt time, tax amount, and currency are extracted by the system but are not i
 
 The extraction prompt was refined during development using observations from the same dataset. Therefore, the reported accuracy may be optimistic and should not be interpreted as independent benchmark performance. A separate unseen test dataset is recommended for unbiased evaluation.
 
+
+### Untouched Holdout Comparison: Approach A vs Approach B
+
+To compare two extraction strategies, the dataset was split into 140 tuning receipts and 60 untouched holdout receipts. The two sets contain no overlapping receipts. Both approaches produced successful results for all 60 holdout receipts.
+
+- **Approach A:** PaddleOCR text extraction followed by Gemini extraction.
+- **Approach B:** Vision LLM extraction directly from receipt images.
+
+#### Holdout Field-Level Accuracy
+
+| Field | Approach A | Approach B |
+|---|---:|---:|
+| Company Name | 90.00% (54/60) | 95.00% (57/60) |
+| Address | 83.33% (50/60) | 85.00% (51/60) |
+| Date | 80.00% (48/60) | 81.67% (49/60) |
+| Total Amount | 98.33% (59/60) | 100.00% (60/60) |
+
+#### Straight-Through Processing
+
+A receipt is considered eligible for straight-through processing only when all four evaluated fields are correct.
+
+| Measure | Approach A | Approach B |
+|---|---:|---:|
+| All four fields correct | 36/60 | 40/60 |
+| Straight-through rate | 60.00% | 66.67% |
+| Human review required | 24/60 | 20/60 |
+| Review rate | 40.00% | 33.33% |
+
+Approach B improved the straight-through rate by 6.67 percentage points on this holdout set.
+
+#### Processing Time and Estimated Cost
+
+| Measure | Approach A | Approach B |
+|---|---:|---:|
+| Average processing time | 15.01 seconds | 4.55 seconds |
+| Estimated cost per receipt | $0.000799 | $0.000840 |
+| Estimated cost per 1,000 receipts | $0.799 | $0.840 |
+
+Approach B was approximately 69.7% faster in the measured worker timings, with an estimated API cost approximately 5.1% higher. Costs are estimates based on configured model pricing and recorded token usage, not actual provider invoices. Image-token accounting may be incomplete.
+
+#### Holdout Conclusion
+
+Approach B performed better across all four evaluated fields and achieved a higher straight-through rate in this experiment. Date extraction remains the weakest field. Approach B is the stronger candidate for further controlled testing, but human review should remain in place for uncertain or incorrect extractions.
+
+These 60-receipt holdout results are separate from the 200-receipt production-dataset evaluation above. They should not be combined into one accuracy figure.
+
+The documented notebook is available at [`notebooks/03_model_evaluation.ipynb`](notebooks/03_model_evaluation.ipynb).
+
+### Experimental Line-Item Validation
+
+An experimental heuristic was developed to compare the extracted receipt total against the largest detected item amount in the OCR text.
+
+- Tested on 140 tuning receipts.
+- PASS: 125 receipts (89.29%).
+- REVIEW: 15 receipts (10.71%).
+
+The check is a screening mechanism, not an accuracy measurement. REVIEW cases can arise from discounts, paid or tendered amounts, tax amounts, adjustment notes, and OCR artifacts. Some cases require manual inspection to distinguish legitimate receipt calculations from extraction errors.
+
+This experiment remains separate from the production receipt-processing and MySQL validation workflow. It is not used to automatically classify receipts as INVALID or REVIEW.
+
+Further work is required to evaluate the heuristic on the untouched holdout dataset and improve discount and adjustment detection before considering production integration.
+
 ## 8. Data Validation
 
 A separate validation module checks the extracted receipt information.

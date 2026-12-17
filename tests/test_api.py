@@ -2,26 +2,36 @@
 import sys
 from unittest.mock import MagicMock
 
-# Mock the receipt worker to prevent PaddleOCR/Gemini imports.
-mock_worker = MagicMock()
-mock_worker.process_receipt = MagicMock()
-
-sys.modules["src.receipt_worker"] = mock_worker
-
+import pytest
 from fastapi.testclient import TestClient
-from api import app
-
-client = TestClient(app)
 
 
-def test_home():
+@pytest.fixture
+def client(monkeypatch):
+    # Mock the receipt worker only while the API tests are running.
+    mock_worker = MagicMock()
+    mock_worker.process_receipt = MagicMock()
+
+    monkeypatch.setitem(
+        sys.modules,
+        "src.receipt_worker",
+        mock_worker
+    )
+
+    # Import API after installing the mock.
+    import api
+
+    return TestClient(api.app)
+
+
+def test_home(client):
     response = client.get("/")
 
     assert response.status_code == 200
     assert response.json()["status"] == "healthy"
 
 
-def test_get_receipts():
+def test_get_receipts(client):
     response = client.get("/receipts")
 
     assert response.status_code == 200
@@ -29,7 +39,7 @@ def test_get_receipts():
     assert response.json()["total_receipts"] >= 1
 
 
-def test_invalid_file():
+def test_invalid_file(client):
     response = client.post(
         "/process-receipt",
         files={
@@ -40,7 +50,7 @@ def test_invalid_file():
     assert response.status_code == 400
 
 
-def test_empty_file():
+def test_empty_file(client):
     response = client.post(
         "/process-receipt",
         files={

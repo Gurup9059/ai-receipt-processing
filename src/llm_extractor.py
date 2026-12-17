@@ -37,7 +37,6 @@ LAST_USAGE_DATA = {
 
 
 def reset_last_usage_data():
-
     global LAST_USAGE_DATA
 
     LAST_USAGE_DATA = {
@@ -48,12 +47,320 @@ def reset_last_usage_data():
 
 
 def get_last_usage_data():
-
     return LAST_USAGE_DATA.copy()
 
 
 # ==========================================
-# 3. GEMINI RECEIPT EXTRACTION
+# 3. CONFIDENCE CALCULATION
+# ==========================================
+
+def calculate_confidence(data, ocr_text=None):
+
+    reasons = []
+    checks_passed = 0
+    total_checks = 5
+
+    def is_missing(value):
+        if value is None:
+            return True
+
+        try:
+            if pd.isna(value):
+                return True
+        except (TypeError, ValueError):
+            pass
+
+        return not str(value).strip()
+
+    def normalize(value):
+        return re.sub(r"[^a-z0-9]", "", str(value).lower())
+
+    ocr = str(ocr_text or "").lower()
+    normalized_ocr = normalize(ocr)
+
+    # --------------------------------------
+    # 1. MERCHANT NAME
+    # --------------------------------------
+
+    merchant = data.get("merchant_name")
+
+    if is_missing(merchant):
+        reasons.append("Missing merchant name")
+
+    elif normalize(merchant) in normalized_ocr:
+        checks_passed += 1
+
+    else:
+        reasons.append("Merchant name not found in OCR")
+
+    # --------------------------------------
+    # 2. MERCHANT ADDRESS
+    # --------------------------------------
+
+    address = data.get("merchant_address")
+
+    if is_missing(address):
+        reasons.append("Missing merchant address")
+
+    else:
+        address_tokens = [
+            normalize(token)
+            for token in re.findall(
+                r"[A-Za-z0-9]+",
+                str(address)
+            )
+            if len(token) >= 3
+        ]
+
+        ignored_tokens = {
+            "jalan", "jln", "road", "street",
+            "taman", "bandar", "selangor",
+            "johor", "perak", "kedah",
+            "malaysia"
+        }
+
+        address_tokens = [
+            token for token in address_tokens
+            if token not in ignored_tokens
+        ]
+
+        unique_tokens = set(address_tokens)
+
+        matched_tokens = sum(
+            1 for token in unique_tokens
+            if token in normalized_ocr
+        )
+
+        required_matches = min(2, len(unique_tokens))
+
+        if (
+            unique_tokens
+            and matched_tokens >= required_matches
+        ):
+            checks_passed += 1
+
+        else:
+            reasons.append(
+                "Address has insufficient matching OCR evidence"
+            )
+
+    # --------------------------------------
+    # 3. RECEIPT DATE
+    # --------------------------------------
+
+    receipt_date = data.get("receipt_date")
+
+    if is_missing(receipt_date):
+        reasons.append("Missing receipt date")
+
+    else:
+        try:
+            parsed_date = pd.to_datetime(
+                str(receipt_date).strip(),
+                format="mixed",
+                dayfirst=True
+            )
+
+            date_digits = parsed_date.strftime("%d%m%Y")
+
+            date_pattern = (
+                r"(?<!\d)"
+                + date_digits[0:2]
+                + r"[\s./:\-]*"
+                + date_digits[2:4]
+                + r"[\s./:\-]*"
+                + date_digits[4:]
+                + r"(?!\d)"
+            )
+
+            short_date_pattern = (
+                r"(?<!\d)"
+                + parsed_date.strftime("%d")
+                + r"[\s./:\-]*"
+                + parsed_date.strftime("%m")
+                + r"[\s./:\-]*"
+                + parsed_date.strftime("%y")
+                + r"(?!\d)"
+            )
+
+            if (
+                re.search(date_pattern, ocr)
+                or re.search(short_date_pattern, ocr)
+            ):
+                checks_passed += 1
+
+            else:
+                reasons.append("Receipt date not found in OCR")
+
+        except (ValueError, TypeError):
+            reasons.append("Invalid receipt date")
+
+    # --------------------------------------
+    # 4. TOTAL AMOUNT EVIDENCE
+    # --------------------------------------
+
+    total_amount = data.get("total_amount")
+    total_valid = False
+    amount = None
+
+    try:
+        amount = float(total_amount)
+
+        if pd.notna(amount) and 0 < amount < float("inf"):
+            total_valid = True
+
+    except (ValueError, TypeError):
+        pass
+
+    if not total_valid:
+        reasons.append("Missing or invalid total amount")
+
+
+    else:
+        expected_amount = round(amount, 2)
+
+
+        total_label_pattern = (
+            r"\bgrand\s*total\b"
+            r"|\btotal\s*payable\b"
+            r"|\btotal\s*incl(?:usive)?\b"
+            r"|\btotal\s*sales\b"
+            r"|\bamount\s*payable\b"
+            r"|\bnet\s*(?:amt|amount|payable|total)\b"
+            r"|\bdue\b"
+            r"|\bntotal\b"
+            r"|\btota\s*i\b"
+            r"|\btotal\b"
+        )
+
+        evidence_found = False
+        ocr_lines = ocr.splitlines()
+
+        for index, line in enumerate(ocr_lines):
+            if not re.search(total_label_pattern, line, re.IGNORECASE):
+                continue
+
+            start = max(0, index - 2)
+            end = min(len(ocr_lines), index + 4)
+            nearby_text = " ".join(ocr_lines[start:end])
+
+            # Exclude payment/change amounts from total evidence.
+            nearby_lines = [
+                text for text in ocr_lines[start:end]
+                if not re.search(
+                    r"\b(?:cash|change|received|credit|card\s*paid)\b",
+                    text,
+                    re.IGNORECASE
+                )
+            ]
+
+            nearby_text = " ".join(nearby_lines)
+
+            amount_matches = re.findall(
+                r"(?<!\d)(?:rm\s*)?(\d{1,6}(?:[.,:]\d{1,2})?)(?!\d)",
+                nearby_text,
+                re.IGNORECASE
+            )
+
+            for found_amount in amount_matches:
+                try:
+                    normalized_amount = float(
+                        found_amount.replace(",", ".").replace(":", ".")
+                    )
+
+                    if abs(normalized_amount - expected_amount) <= 0.01:
+                        evidence_found = True
+                        break
+
+                except ValueError:
+                    continue
+
+            # Also recognize Total Sales + Rounding Adjustment.
+            if not evidence_found and re.search(
+                r"\btotal\s*sales\b",
+                line,
+                re.IGNORECASE
+            ):
+                rounding_lines = ocr_lines[index:min(len(ocr_lines), index + 5)]
+                rounding_text = " ".join(rounding_lines)
+
+                sales_match = re.search(
+                    r"total\s*sales.*?(\d{1,6}[.,]\d{2})",
+                    rounding_text,
+                    re.IGNORECASE
+                )
+
+                adjustment_match = re.search(
+                    r"rounding\s*adjust\w*.*?(-?\d{1,2}[.,]\d{2})",
+                    rounding_text,
+                    re.IGNORECASE
+                )
+
+                if sales_match and adjustment_match:
+                    sales = float(sales_match.group(1).replace(",", "."))
+                    adjustment = float(adjustment_match.group(1).replace(",", "."))
+
+                    if abs(sales + adjustment - expected_amount) <= 0.01:
+                        evidence_found = True
+
+            if evidence_found:
+                break
+
+        if evidence_found:
+            checks_passed += 1
+        else:
+            reasons.append(
+                "Total lacks clear labelled OCR evidence"
+            )
+
+
+
+    # --------------------------------------
+    # 5. CURRENCY
+    # --------------------------------------
+
+    currency = data.get("currency")
+
+    if is_missing(currency):
+        reasons.append("Missing currency")
+
+    else:
+        currency_map = {
+            "RM": ["rm", "myr"],
+            "MYR": ["rm", "myr"],
+            "USD": ["usd"],
+            "SGD": ["sgd", "s$"]
+        }
+
+        currency_key = str(currency).strip().upper()
+
+        evidence_terms = currency_map.get(
+            currency_key,
+            [currency_key.lower()]
+        )
+
+        if any(term in ocr for term in evidence_terms):
+            checks_passed += 1
+
+        else:
+            reasons.append("Currency not supported by OCR")
+
+    # --------------------------------------
+    # FINAL CONFIDENCE RESULT
+    # --------------------------------------
+
+    return {
+        "confidence_status": (
+            "HIGH" if checks_passed == total_checks else "LOW"
+        ),
+        "confidence_reason": "; ".join(reasons),
+        "confidence_checks_passed": checks_passed,
+        "confidence_checks_total": total_checks
+    }
+
+
+# ==========================================
+# 4. GEMINI RECEIPT EXTRACTION
 # ==========================================
 
 def extract_receipt_data(ocr_text):
@@ -110,16 +417,35 @@ MERCHANT EXTRACTION RULES:
 
 ADDRESS RULES:
 
-- Look immediately below the merchant name.
-- Extract the complete address when available.
-- Do not confuse GST registration numbers with addresses.
+- Look immediately below or near the merchant name.
+- Extract the complete merchant address when available.
+- Include street, building, area, postcode, city and state
+  when they are part of the printed merchant address.
+- Do not include telephone numbers, GST registration
+  numbers, invoice numbers or unrelated business addresses.
+- Do not include shopping mall or branch names as part
+  of the address unless they are explicitly part of it.
+- Preserve postcode digits exactly as shown in the OCR text.
+- Do not silently change digits or letters to make an
+  address appear geographically correct.
+- If the address is incomplete or unclear, extract only
+  the identifiable address text. Use null if unavailable.
 
 DATE AND TIME RULES:
 
-- Extract the date exactly as printed.
+- Extract the receipt transaction date, not the due date,
+  delivery date or unrelated date.
 - Extract time separately when available.
 - Date and time may appear on the same line.
 - Do not confuse invoice numbers with dates.
+- Return dates in DD/MM/YYYY format when the date is
+  unambiguous.
+- Convert two-digit years only when the intended year
+  is clear from the receipt.
+- Correct obvious OCR punctuation errors in a date only
+  when the date structure is unambiguous.
+- Never guess an unclear day, month or year. Return null
+  if the transaction date cannot be determined reliably.
 
 TOTAL AMOUNT RULES:
 
@@ -155,13 +481,17 @@ CURRENCY RULES:
 - Do not guess currency based on merchant location.
 - Return null if currency is not identifiable.
 
-GENERAL RULES:
+OCR ACCURACY RULES:
 
-- Return numeric amounts without currency symbols.
-- Do not invent missing information.
-- Use null for genuinely missing fields.
-- Do not confuse OCR noise with valid information.
-- Return valid JSON only, without explanations.
+- OCR text may contain character recognition errors.
+- Pay special attention to confusing characters such as
+  O and 0, I and 1, S and 5, B and 8, and G and 6.
+- Use surrounding OCR text to interpret a value only
+  when the intended reading is strongly supported.
+- Do not invent or silently replace company names,
+  postcode digits, addresses or amounts.
+- Preserve the original OCR meaning when uncertain.
+- Return null rather than guessing an uncertain value.
 
 OCR TEXT:
 {ocr_text}
@@ -179,18 +509,18 @@ EXPECTED JSON FORMAT:
 }}
 """
 
-    # ======================================
+    # --------------------------------------
     # CALL GEMINI API
-    # ======================================
+    # --------------------------------------
 
     response = client.models.generate_content(
         model=MODEL_NAME,
         contents=prompt
     )
 
-    # ======================================
+    # --------------------------------------
     # CAPTURE TOKEN USAGE
-    # ======================================
+    # --------------------------------------
 
     usage = getattr(response, "usage_metadata", None)
 
@@ -210,20 +540,18 @@ EXPECTED JSON FORMAT:
 
     print("Gemini token usage:", LAST_USAGE_DATA)
 
-    # ======================================
+    # --------------------------------------
     # VALIDATE GEMINI RESPONSE
-    # ======================================
+    # --------------------------------------
 
     if not response.text:
         raise ValueError("Gemini returned an empty response")
 
     result = response.text.strip()
 
-    # Remove Markdown code formatting
     result = re.sub(r"^```(?:json)?\s*", "", result)
     result = re.sub(r"\s*```$", "", result)
 
-    # Parse JSON
     try:
         extracted_data = json.loads(result)
 
@@ -235,7 +563,6 @@ EXPECTED JSON FORMAT:
     if not isinstance(extracted_data, dict):
         raise ValueError("Gemini response is not a JSON object")
 
-    # Required fields
     required_fields = [
         "merchant_name",
         "merchant_address",
@@ -246,21 +573,36 @@ EXPECTED JSON FORMAT:
         "currency"
     ]
 
-    # Ensure all fields exist
     for field in required_fields:
         extracted_data.setdefault(field, None)
 
-    # Keep only expected fields
     extracted_data = {
         field: extracted_data.get(field)
         for field in required_fields
     }
 
+    # --------------------------------------
+    # CALCULATE CONFIDENCE
+    # --------------------------------------
+
+    confidence_data = calculate_confidence(
+        extracted_data,
+        ocr_text
+    )
+
+    extracted_data.update(confidence_data)
+
+    print(
+        "Confidence:",
+        extracted_data["confidence_status"],
+        extracted_data["confidence_reason"]
+    )
+
     return extracted_data
 
 
 # ==========================================
-# 4. PROCESS OLD OCR CSV RESULTS
+# 5. PROCESS OLD OCR CSV RESULTS
 # ==========================================
 
 def process_ocr_results(input_csv, output_csv):
@@ -284,7 +626,6 @@ Status: {row.get('status')}
 """
 
         try:
-
             reset_last_usage_data()
 
             extracted = extract_receipt_data(ocr_text)
@@ -328,7 +669,7 @@ Status: {row.get('status')}
 
 
 # ==========================================
-# 5. MAIN EXECUTION
+# 6. MAIN EXECUTION
 # ==========================================
 
 if __name__ == "__main__":

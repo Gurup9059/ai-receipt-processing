@@ -7,9 +7,9 @@ from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
 BASE = Path(__file__).resolve().parent
-LABELS = BASE / "data/test/evaluation_labels.csv"
-PREDICTIONS = BASE / "data/processed/pipeline_results_v3.csv"
-OUTPUT = BASE / "data/processed"
+LABELS = BASE / "data/splits/tuning_labels.csv"
+PREDICTIONS = BASE / "data/splits/tuning_results.csv"
+OUTPUT = BASE / "data/splits"
 
 def read_csv(path):
     with open(path, "r", encoding="utf-8-sig", newline="") as f:
@@ -57,6 +57,27 @@ prediction_map = {
     for row in predictions
     if row.get("image_file")
 }
+# Verify tuning dataset coverage
+label_files = {
+    row["image_file"].strip()
+    for row in labels
+    if row.get("image_file")
+}
+
+prediction_files = set(prediction_map.keys())
+
+missing_receipts = label_files - prediction_files
+extra_receipts = prediction_files - label_files
+
+print("\nTUNING DATASET COVERAGE")
+print("-" * 40)
+print("Labelled receipts:", len(label_files))
+print("Predicted receipts:", len(prediction_files))
+print("Missing predictions:", len(missing_receipts))
+print("Extra predictions:", len(extra_receipts))
+
+if missing_receipts:
+    print("Missing files:", sorted(missing_receipts))
 
 fields = {
     "merchant_name": "company",
