@@ -142,64 +142,36 @@ if include_missing_currency:
 filtered_df = filtered_df[currency_mask].copy()
 
 
+
 # =====================================================
 # 6. RECEIPT PROCESSING OVERVIEW
 # =====================================================
 
-st.subheader("📊 Receipt Processing Overview")
+st.subheader("Receipt Processing Overview")
 
 col1, col2, col3, col4 = st.columns(4)
 
 total_receipts = len(filtered_df)
 
-passed = (
-    filtered_df["quality_status"] == "PASS"
-).sum()
-
-passed_with_info = (
-    filtered_df["quality_status"] == "PASS_WITH_INFO"
-).sum()
-
-need_review = (
-    filtered_df["quality_status"] == "REVIEW"
-).sum()
-
-col1.metric("Total Receipts", total_receipts)
-col2.metric("Passed", passed)
-col3.metric("Passed with Info", passed_with_info)
-col4.metric("Need Review", need_review)
-
-st.divider()
-
-
-# =====================================================
-# 6.1 DATA VALIDATION OVERVIEW
-# =====================================================
-
-st.subheader("✅ Data Validation Overview")
-
-validation_col1, validation_col2, validation_col3, validation_col4 = st.columns(4)
-
-validation_total = filtered_df["validation_status"].notna().sum()
-
-validation_passed = (
+valid_count = (
     filtered_df["validation_status"] == "VALID"
 ).sum()
 
-validation_review = (
+review_count = (
     filtered_df["validation_status"] == "REVIEW"
 ).sum()
 
-validation_invalid = (
+invalid_count = (
     filtered_df["validation_status"] == "INVALID"
 ).sum()
 
-validation_col1.metric("Validated Receipts", validation_total)
-validation_col2.metric("Valid", validation_passed)
-validation_col3.metric("Need Review", validation_review)
-validation_col4.metric("Invalid", validation_invalid)
+col1.metric("Total Receipts", total_receipts)
+col2.metric("Valid", valid_count)
+col3.metric("Review", review_count)
+col4.metric("Invalid", invalid_count)
 
 st.divider()
+
 
 
 # =====================================================
